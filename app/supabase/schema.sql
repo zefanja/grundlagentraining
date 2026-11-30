@@ -466,9 +466,11 @@ begin
 end $$;
 
 -- Persönliche Ziele (wie goalPaper/goalApp in shared.js)
--- App-Ziel pro Satz angepasst: Sätze mit längeren Antworten brauchen mehr Tipps (SET_FACTOR in shared.js)
+-- App: OK geht von selbst, Ziel = Tipptempo ÷ 3 im 1+1 und 1×1; andere Sätze mit Faktor (SET_FACTOR in shared.js)
 create or replace function public._set_factor(p_set text) returns numeric language sql immutable as $$
-  select case p_set when 'G1' then 0.81 when 'G2' then 0.75 when 'G6' then 0.76 when 'G7' then 0.68 else 1 end
+  select case p_set when 'G1' then 0.64 when 'G2' then 0.61 when 'G3' then 0.82 when 'G4' then 0.82
+    when 'G5' then 0.75 when 'G6' then 0.61 when 'G7' then 0.56
+    when 'R1' then 0.82 when 'R2' then 0.82 when 'R3' then 0.82 when 'R4' then 0.82 else 1 end
 $$;
 drop function if exists public._goal(uuid, text);
 create or replace function public._goal(p_student uuid, p_medium text, p_set text default null) returns int
@@ -476,7 +478,7 @@ language sql stable security definer set search_path = public as $$
   select case
     when p_medium = 'app' then greatest(1, round(_set_factor(coalesce(p_set, s.set_id)) * case
       when s.goal_app > 0 then s.goal_app
-      when s.tap_rate > 0 then greatest(10, round(s.tap_rate / 4.0)::int)
+      when s.tap_rate > 0 then greatest(10, round(s.tap_rate / 3.0)::int)
       when s.goal_paper > 0 then s.goal_paper
       when s.write_rate > 0 then round(s.write_rate / 2.5)::int
       else 30 end)::int)

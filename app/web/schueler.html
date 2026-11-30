@@ -134,11 +134,34 @@ function typeKey(k, max) {
 }
 // Aufgabe mit Eingabe. Division mit Rest: nach der ersten Ziffer setzt die App das R selbst (7 → „7 R _“).
 const isRest = f => f.fmt === 'rest';
-const maxLen = f => isRest(f) ? 2 : f.s && f.s[0] === 'G' ? 4 : 3;
-// G3–G5: Die Lösung hat immer gleich viele Ziffern, nach der letzten Ziffer geht es von selbst weiter.
-const autoDone = f => f.auto && buf.length === String(f.r).length;
+const maxLen = f => isRest(f) ? 2 : f.s && f.s[0] === 'G' ? 5 : 3;
 let lastAuto = -1e9;   // ein OK direkt nach dem automatischen Weiter wird ignoriert (sonst zählt es als Lücke)
 const lateOk = () => buf === '' && performance.now() - lastAuto < 600;
+const HOLD_MS = 350, SHORT_MS = 1500;
+let holdT = 0;
+const clearInput = () => { clearTimeout(holdT); holdT = 0; };
+/* Automatisches OK. Gewertet wird, sobald die Antwort so viele Ziffern hat wie die Lösung (auch eine falsche).
+   R: nach der zweiten Ziffer (Ergebnis und Rest); ohne Rest tippt das Kind OK, sonst verriete die App „kein Rest“.
+   G1, G2, G6, G7 (f.hold): Hier ist die Zahl der Nullen die Frage.
+     – Länge erreicht: 0,35 s warten, ob noch eine 0 kommt (sonst zählte 7 statt 70 als richtig).
+     – Länge überschritten: sofort werten.
+     – Zu kurz: nach 1,5 s ohne Taste werten (sonst ließe sich die Länge durch Ausprobieren finden).
+   OK wertet jederzeit sofort. */
+function inputKey(f, k, draw, submit) {
+  clearInput();
+  if (k === 'ok') { if (!lateOk()) submit(); return; }
+  typeKey(k, maxLen(f)); draw();
+  if (!buf) return;
+  const auto = () => { holdT = 0; lastAuto = performance.now(); submit(); };
+  const L = String(f.r).length;
+  if (isRest(f)) { if (buf.length === 2) auto(); return; }
+  if (f.hold) {
+    if (buf.length > L) return auto();
+    holdT = setTimeout(auto, buf.length === L ? HOLD_MS : SHORT_MS);
+    return;
+  }
+  if (buf.length >= L) auto();
+}
 const ansSpan = v => '<span class="ans' + (v ? '' : ' empty') + '">' + S.esc(v) + '</span>';
 function probHTML(f) {
   if (f.t.includes('▢')) return S.esc(f.t).replace('▢', ansSpan(buf));
@@ -158,7 +181,7 @@ function record(att, extra, f, g, ms) {
   if (S.gError(f, g) === 'fakt' && f.base && f.base.s) extra.push({ f: f.base.t, s: f.base.s, g: null, ok: false, ms });
   return ok;
 }
-function stopAll() { cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
+function stopAll() { clearInput(); cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
 
 /* ---------- Offline-Puffer ---------- */
 let lastAdvance = null;   // automatischer Stufen-/Satzwechsel oder bestandene Kontrolle (vom Server)
@@ -350,7 +373,7 @@ function viewSprint(counted) {
   let items = S.sprintItems(me.set, 60, null, mem), i = 0, att = [], extra = [], tried = [], shown = 0, cur = null, done = false;
   const t0 = performance.now();
   app.innerHTML = `<div class="stage"><div class="timer"><i id="tb"></i></div><div class="secs" id="secs">60</div>
-    <div class="prob" id="prob"></div><div class="note">Weiß nicht? OK drücken und weiter.</div></div>${padHTML()}`;
+    <div class="prob" id="prob"></div><div class="note">${me.set[0] === 'R' ? 'Ohne Rest: OK drücken. ' : ''}Weiß nicht? OK drücken und weiter.</div></div>${padHTML()}`;
   const draw = () => setProb($('#prob'), cur);
   const next = () => { if (i >= items.length) items = items.concat(S.sprintItems(me.set, 60, null, mem)); cur = items[i]; buf = ''; shown = performance.now(); draw(); };
   const frame = () => {
@@ -368,10 +391,11 @@ function viewSprint(counted) {
   };
   onKey = k => {
     if (done) return;
-    if (k !== 'ok') { typeKey(k, maxLen(cur)); draw(); if (!autoDone(cur)) return; lastAuto = performance.now(); }
-    else if (lateOk()) return;
-    record(att, extra, cur, guess(cur), Math.round(performance.now() - shown)); tried.push(cur);
-    i++; next();
+    inputKey(cur, k, draw, () => {
+      if (done) return;
+      record(att, extra, cur, guess(cur), Math.round(performance.now() - shown)); tried.push(cur);
+      i++; next();
+    });
   };
   next(); raf = requestAnimationFrame(frame);
 }
@@ -417,10 +441,10 @@ function viewRepair(list) {
     const draw = () => setProb($('#prob'), q.f);
     draw();
     onKey = k => {
-      if (k !== 'ok') { typeKey(k, maxLen(q.f)); draw(); if (!autoDone(q.f)) return; lastAuto = performance.now(); }
-      else if (lateOk()) return;
-      if (guess(q.f) === q.f.r) { q.n++; doneN++; $('#prob').classList.add('flash-ok'); onKey = null; if (q.n < 3) queue.splice(Math.min(1, queue.length), 0, q); timers.push(setTimeout(step, 350)); }
-      else { $('#prob').classList.remove('flash-bad'); void $('#prob').offsetWidth; $('#prob').classList.add('flash-bad'); onKey = null; timers.push(setTimeout(() => { queue.unshift(q); step(); }, 450)); }
+      inputKey(q.f, k, draw, () => {
+        if (guess(q.f) === q.f.r) { q.n++; doneN++; $('#prob').classList.add('flash-ok'); onKey = null; if (q.n < 3) queue.splice(Math.min(1, queue.length), 0, q); timers.push(setTimeout(step, 350)); }
+        else { $('#prob').classList.remove('flash-bad'); void $('#prob').offsetWidth; $('#prob').classList.add('flash-bad'); onKey = null; timers.push(setTimeout(() => { queue.unshift(q); step(); }, 450)); }
+      });
     };
   };
   step();
@@ -447,20 +471,20 @@ function viewPractice() {
     const draw = () => setProb($('#prob'), q.f);
     draw();
     onKey = k => {
-      if (k !== 'ok') { typeKey(k, maxLen(q.f)); draw(); if (!autoDone(q.f)) return; lastAuto = performance.now(); }
-      else if (lateOk()) return;
-      const ms = Math.round(performance.now() - shown), g = guess(q.f), right = record(att, extra, q.f, g, ms);
-      if (right && ms < 4000) {
-        q.n++; doneN++; onKey = null; $('#prob').classList.add('flash-ok');
-        if (q.n < 2) queue.splice(Math.min(queue.length, 3 + Math.floor(Math.random() * 3)), 0, q);
-        timers.push(setTimeout(askNext, 300));
-      } else {
-        onKey = null; doneN -= q.n; q.n = 0;
-        $('#fb').innerHTML = (right ? 'Richtig, aber noch zu langsam. Merke:' : 'Merke:') + (isRest(q.f) ? ' ' + S.esc(S.restHint(q.f)) : '');
-        $('#prob').innerHTML = '<span class="show">' + solved(q.f) + '</span>';
-        queue.splice(Math.min(queue.length, 2), 0, q);
-        timers.push(setTimeout(askNext, 1800));
-      }
+      inputKey(q.f, k, draw, () => {
+        const ms = Math.round(performance.now() - shown), g = guess(q.f), right = record(att, extra, q.f, g, ms);
+        if (right && ms < 4000) {
+          q.n++; doneN++; onKey = null; $('#prob').classList.add('flash-ok');
+          if (q.n < 2) queue.splice(Math.min(queue.length, 3 + Math.floor(Math.random() * 3)), 0, q);
+          timers.push(setTimeout(askNext, 300));
+        } else {
+          onKey = null; doneN -= q.n; q.n = 0;
+          $('#fb').innerHTML = (right ? 'Richtig, aber noch zu langsam. Merke:' : 'Merke:') + (isRest(q.f) ? ' ' + S.esc(S.restHint(q.f)) : '');
+          $('#prob').innerHTML = '<span class="show">' + solved(q.f) + '</span>';
+          queue.splice(Math.min(queue.length, 2), 0, q);
+          timers.push(setTimeout(askNext, 1800));
+        }
+      });
     };
   };
   askNext();

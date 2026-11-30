@@ -96,13 +96,14 @@
   // über einen Schlüssel aus Satz und Grundaufgabe (key, z. B. „G2|3·7“), nicht über den Aufgabentext.
   // base: die Grundaufgabe in derselben Form (70 + 80 → 7 + 8, 210 : 7 → 21 : 7, 55 − 8 → 15 − 8).
   // Bei einem Faktenfehler zählt zusätzlich ein Fehler bei der Grundaufgabe.
-  // auto: Die Lösung hat in diesem Satz immer gleich viele Ziffern, deshalb geht es nach der letzten Ziffer
-  // von selbst weiter (G3, G4, G5). In G1, G2, G6, G7 ist die Zahl der Nullen gerade die Frage: dort OK drücken.
-  const G_AUTO = { G3: true, G4: true, G5: true };
+  // hold: In G1, G2, G6, G7 ist die Zahl der Nullen die Frage. Die App wartet nach der letzten Ziffer kurz auf
+  // eine weitere 0 (sonst zählte 7 statt 70 als richtig) und wertet zu kurze Antworten nach einer Pause
+  // (sonst ließe sich die richtige Länge durch Ausprobieren finden). Siehe schueler.html, inputKey.
+  const G_HOLD = { G1: true, G2: true, G6: true, G7: true };
   const P29 = []; for (let a = 2; a <= 9; a++) for (let b = a; b <= 9; b++) P29.push([a, b]);
   const pick = (rnd, a) => a[Math.floor((rnd || Math.random)() * a.length)];
   function gFacts(sid, rnd) {
-    const F = [], add = (t, r, key, base) => F.push({ t, r, s: sid, key, base: base ? { t: base, s: (parseFact(base) || {}).set || null } : null, auto: !!G_AUTO[sid] });
+    const F = [], add = (t, r, key, base) => F.push({ t, r, s: sid, key, base: base ? { t: base, s: (parseFact(base) || {}).set || null } : null, hold: !!G_HOLD[sid] });
     const pl = (a, b) => a + ' + ' + b, mi = (a, b) => a + ' ' + MINUS + ' ' + b, ti = (a, b) => a + ' ' + DOT + ' ' + b, di = (a, b) => a + ' : ' + b;
     if (sid === 'G1') P29.forEach(([a, b]) => {
       const k = 'G1|' + a + '+' + b, s = a + b;
@@ -237,9 +238,12 @@
   // Ziele in richtigen Aufgaben pro Minute
   const goalPaper = s => s.goal_paper || (s.write_rate ? Math.round(s.write_rate / 2.5) : 30);
   // App: pro Aufgabe ~1,7 Ziffern + 1× OK = 2,7 Tipps; gleiche Zwei-Drittel-Regel -> Tipptempo / 4
-  // Pro Satz angepasst: Faktor = 2,7 Tipps (1×1) / Tipps pro Aufgabe im Satz, höchstens 1 (gleiche Tabelle in schema.sql, _set_factor)
-  const SET_FACTOR = { G1: 0.81, G2: 0.75, G6: 0.76, G7: 0.68 };
-  const goalBase = s => s.goal_app || (s.tap_rate ? Math.max(10, Math.round(s.tap_rate / 4)) : goalPaper(s));
+  // App: OK geht von selbst (nach der letzten Ziffer). Zeit pro Aufgabe = Tipps + Denkzeit (1,65 Tipps, aus der
+  // früheren Regel „Tipptempo ÷ 4“ bei 1,35 Ziffern + OK). 1+1 und 1×1: 1,35 + 1,65 = 3 → Tipptempo ÷ 3.
+  // Andere Sätze: Faktor = 3 / (Tipps pro Aufgabe + 1,65); gleiche Tabelle in schema.sql (_set_factor).
+  // Tipps: Ziffern; R ohne Rest + 1 (OK); G1/G2/G6/G7 + 0,7 (Nachwarten auf eine weitere 0).
+  const SET_FACTOR = { G1: 0.64, G2: 0.61, G3: 0.82, G4: 0.82, G5: 0.75, G6: 0.61, G7: 0.56, R1: 0.82, R2: 0.82, R3: 0.82, R4: 0.82 };
+  const goalBase = s => s.goal_app || (s.tap_rate ? Math.max(10, Math.round(s.tap_rate / 3)) : goalPaper(s));
   const goalApp = (s, sid) => Math.max(1, Math.round(goalBase(s) * (SET_FACTOR[sid || s.set_id || s.set] || 1)));
 
   const pad = n => String(n).padStart(2, '0');
@@ -251,5 +255,5 @@
   const fmtDate = s => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][wday(s)] + ' ' + (+s.slice(8, 10)) + '.' + (+s.slice(5, 7)) + '.';
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  g.ST = { DOT, MINUS, SETS, IDS, R_DIV, G_AUTO, SET_FACTOR, setName, setHint, nextSet, PAIRS, family, facts, keyOf, gError, ansText, restHint, parseFact, shuffle, sprintItems, fsrsR, memMap, byMemory, goalPaper, goalBase, goalApp, today, dnum, addDays, wday, fmtDate, esc, pad };
+  g.ST = { DOT, MINUS, SETS, IDS, R_DIV, G_HOLD, SET_FACTOR, setName, setHint, nextSet, PAIRS, family, facts, keyOf, gError, ansText, restHint, parseFact, shuffle, sprintItems, fsrsR, memMap, byMemory, goalPaper, goalBase, goalApp, today, dnum, addDays, wday, fmtDate, esc, pad };
 })(typeof window !== 'undefined' ? window : globalThis);

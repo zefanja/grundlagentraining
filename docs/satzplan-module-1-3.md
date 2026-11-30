@@ -55,7 +55,12 @@ Ziel = Tipptempo ÷ (1,5 × durchschnittliche Tipps pro Aufgabe im Satz)
 
 Für die A- und M-Sätze ergibt das wieder ÷ 4. R-Sätze bleiben bei ÷ 4, weil die App das R selbst setzt.
 
-> **Umgesetzt** als Faktor auf das persönliche App-Ziel (auch auf ein von Hand gesetztes), höchstens 1: Das Ziel wird nie höher als im 1×1. Gemessen an den Tipps pro Aufgabe: G1 × 0,81 · G2 × 0,75 · G6 × 0,76 · G7 × 0,68; G3, G4, G5 und R × 1. Die Tabelle steht in `shared.js` (`SET_FACTOR`) und `schema.sql` (`_set_factor`), ein Test prüft, dass beide gleich sind und zu den Aufgaben passen. Für Ja/Nein-Sätze passt die Formel nicht, die bekommen eine eigene Zählweise (siehe unten).
+> **Umgesetzt mit automatischem OK in allen Modulen.** Zeit pro Aufgabe = Tipps + Denkzeit. Die Denkzeit (1,65 Tipps) stammt aus der früheren Regel „÷ 4“ bei 1,35 Ziffern + OK. Damit gilt:
+> - 1+1 und 1×1: Tipptempo ÷ 3. Das ist 33 % mehr als vorher, weil das OK wegfällt.
+> - Andere Sätze: Faktor 3 / (Tipps + 1,65), also G1 × 0,64 · G2 × 0,61 · G3 × 0,82 · G4 × 0,82 · G5 × 0,75 · G6 × 0,61 · G7 × 0,56 · R × 0,82.
+> - Tipps sind die Ziffern. Bei R ohne Rest kommt 1 für das OK dazu, bei G1/G2/G6/G7 kommen 0,7 für das Nachwarten dazu.
+>
+> Die Tabelle steht in `shared.js` (`SET_FACTOR`) und `schema.sql` (`_set_factor`). Ein Test prüft, dass beide gleich sind und zu den Aufgaben passen. Für Ja/Nein-Sätze passt die Formel nicht, die bekommen eine eigene Zählweise (siehe unten).
 
 ---
 
@@ -65,13 +70,17 @@ Die Grundidee für die Kinder: *„Du kennst die Aufgabe schon, nur die Stelle i
 
 > **Umgesetzt** in `app/web/shared.js` (`gFacts`). Abweichungen von der Tabelle: G1 hat 36 Schlüssel (Paare 2–9), G4 hat 16 (Einer 1–9, Zehnerzahlen 20–80), G7 hat 10 (Zehnerziffer 1–9, Hunderterzahlen). Die Zahl der Aufgaben pro Satz liegt zwischen 108 (G2, G3) und 267 (G5).
 
-**Automatisch weiter ohne OK (G3, G4, G5):** In diesen Sätzen hat die Lösung immer gleich viele Ziffern (G3 und G4 immer zwei, G5 fast immer). Sobald so viele Ziffern eingetippt sind, wertet die App die Antwort aus, auch eine falsche. Das spart einen Tipp pro Aufgabe und verrät nichts. Ein OK, das direkt danach (innerhalb von 0,6 s) aus Gewohnheit kommt, wird ignoriert und zählt nicht als Lücke.
+**Automatisches OK (G3, G4, G5 wie im 1+1 und 1×1):** Sobald so viele Ziffern eingetippt sind, wie die Lösung hat, wertet die App die Antwort, auch eine falsche. In G3 und G4 hat die Lösung immer zwei Ziffern, die Länge verrät also nichts. Ein OK, das direkt danach (innerhalb von 0,6 s) aus Gewohnheit kommt, wird ignoriert und zählt nicht als Lücke.
 
-**Mit OK (G1, G2, G6, G7):** Hier ist die Zahl der Nullen die eigentliche Frage. Würde die App nach der „richtigen“ Ziffernzahl weiterschalten, gäbe es zwei Fehler:
+**Mit Nachwarten (G1, G2, G6, G7):** Hier ist die Zahl der Nullen die eigentliche Frage. Ein einfaches automatisches OK hätte zwei Fehler:
 - *Falsch als richtig gewertet:* Lösung 7 (280 : 40), das Kind will 70 tippen. Nach der 7 ginge es weiter, gezählt als richtig.
 - *Lösung verraten:* Lösung 210, das Kind tippt 21. Es geht nicht weiter, also fehlt eine Ziffer.
 
-Die Ziele dieser Sätze sind deshalb über den Zielfaktor angepasst (siehe oben).
+So ist es umgesetzt:
+- **Länge erreicht:** Die App wartet 0,35 s, ob noch eine Ziffer kommt, und zwar bei richtigen und falschen Antworten gleich.
+- **Länger als die Lösung:** Die App wertet sofort.
+- **Zu kurz:** Die App wertet nach 1,5 s ohne Taste.
+- **OK** wertet jederzeit sofort.
 
 | Satz | Name | Merksatz | Familie (Beispiel) | Basis | Schlüssel | Format |
 |---|---|---|---|---|---|---|

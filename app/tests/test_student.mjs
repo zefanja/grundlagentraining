@@ -49,12 +49,13 @@ for(let i=0;i<20;i++){ press(d.querySelector('#tg').textContent); }
 press('5'===d.querySelector('#tg').textContent?'4':'5'); // one miss
 w.__adv(30001); await sleep(400);
 ok(/Tipptest: 40 Ziffern/.test(d.body.textContent),'tipp result 40/min ('+d.body.textContent.match(/Tipptest: \d+/)+')');
-ok(d.body.textContent.includes('Ziel in der App ist jetzt 10'),'app goal 10');
+ok(d.body.textContent.includes('Ziel in der App ist jetzt 13'),'App-Ziel 13 (40 ÷ 3)');
 // Sprint
 w.__clock(0); d.querySelector('#go').click(); await sleep(2700);
 const solve=t=>{const [x,o,y]=t.split(' ');return o==='+'?+x+ +y:o==='−'?x-y:o==='·'?x*y:x/y};
-for(let i=0;i<6;i++){ const t=d.querySelector('#prob').textContent.split(' =')[0]; let r=solve(t); if(i===2) r=r+1; w.__adv(1500); for(const ch of String(r)) press(ch); press('ok'); }
-press('ok'); // skip one -> Lücke
+// automatisches OK nach der letzten Ziffer; ein OK direkt danach wird ignoriert
+for(let i=0;i<6;i++){ const t=d.querySelector('#prob').textContent.split(' =')[0]; let r=solve(t); if(i===2) r=r%10===9?r-1:r+1; w.__adv(1500); for(const ch of String(r)) press(ch); if(i===0) ok(!d.querySelector('#prob').textContent.startsWith(t+' ='),'nach der letzten Ziffer geht es ohne OK weiter'); press('ok'); }
+w.__adv(1500); press('ok'); // skip one -> Lücke
 w.__adv(60001); await sleep(500);
 const txt=d.body.textContent;
 ok(/5richtig2Fehler/.test(txt.replace(/\s/g,'')),'result shown: '+txt.replace(/\s+/g,' ').slice(0,90));
@@ -172,7 +173,7 @@ for(let i=0;i<14;i++){
   else { nOk++; if(!still) throw new Error('G1/G2 ohne OK weitergeschaltet: '+t); press4('ok'); }
 }
 w4.__adv(60001); await sleep(600);
-ok(nAuto>0&&nOk>0,'G3-Sprint enthält Aufgaben mit und ohne OK ('+nAuto+' automatisch, '+nOk+' mit OK)');
+ok(nAuto>0&&nOk>0,'G3-Sprint: G3 sofort weiter, G1/G2 warten kurz ('+nAuto+' sofort, '+nOk+' mit Nachwarten, hier per OK)');
 ok(/13richtig1Fehler/.test(d4.body.textContent.replace(/\s/g,'')),'G3-Sprint: 13 richtig, 1 Fehler, verspätetes OK zählt nicht als Lücke');
 const at4=(await db.query(`select a.fact,a.set_id,a.given,a.ok from attempts a join sprints s on s.id=a.sprint_id where s.student_id=$1 order by a.id`,[st4.id])).rows;
 ok(at4.filter(r=>r.set_id[0]==='G').length===14&&at4.filter(r=>r.set_id[0]==='G').every(r=>/^G\d\|/.test(r.fact)),'DB: G-Antworten unter dem Schlüssel gespeichert '+JSON.stringify(at4.slice(0,2)));
@@ -184,4 +185,31 @@ d4.querySelector('#rep').click(); await sleep(100); press4('ok'); await sleep(50
 const rq=d4.querySelector('#prob').textContent.split(' =')[0]; for(const ch of String(solve(rq))) press4(ch); await sleep(400);
 ok(d4.body.textContent.includes('Anschauen'),'Reparatur: G3 auch ohne OK (nächster Schritt erreicht)');
 ok(errs4.length===0,'keine Skriptfehler Teil 4 '+errs4.join('|'));
+
+// ---- Teil 5: G2 – Nachwarten auf eine weitere 0, zu kurze Antworten nach einer Pause ----
+await db.exec(`update students set set_id='G2' where id='${st4.id}'`);
+const dom5=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#p='+PIN4,pretendToBeVisual:true,beforeParse(w){
+  let clock=0; w.__clock=v=>clock=v; w.__adv=d=>clock+=d; w.performance.now=()=>clock;
+  w.requestAnimationFrame=cb=>setTimeout(()=>cb(clock),5); w.cancelAnimationFrame=id=>clearTimeout(id);
+  w.fetch=async(url,opts)=>{const fn=url.split('/rpc/')[1];const a=JSON.parse(opts.body);const keys=Object.keys(a);
+    const sql=`select public.${fn}(${keys.map((k,i)=>k+'=>$'+(i+1)+(k==='p_attempts'?'::jsonb':'')).join(',')}) j`;
+    const vals=keys.map(k=>k==='p_attempts'?JSON.stringify(a[k]):a[k]);
+    const rows=await as('anon',null,sql,vals); return {ok:true,status:200,json:async()=>rows[0].j};};
+}});
+const w5=dom5.window,d5=w5.document;const errs5=[];w5.addEventListener('error',e=>errs5.push(e.message));
+const press5=k=>{const b=d5.querySelector(`.pad button[data-k="${k}"]`);if(!b)throw new Error('no key '+k);b.dispatchEvent(new w5.MouseEvent('pointerdown',{bubbles:true}))};
+const cur5=()=>d5.querySelector('#prob').textContent.split(' =')[0];
+await sleep(700); w5.__clock(0); d5.querySelector('#go').click(); await sleep(2700);
+let t5=cur5(); w5.__adv(1500); for(const ch of String(solve(t5))) press5(ch);
+ok(cur5()===t5,'G2: richtige Länge erreicht, App wartet noch kurz ('+t5+')');
+await sleep(500);
+ok(cur5()!==t5,'G2: nach 0,35 s ohne OK weiter');
+t5=cur5(); w5.__adv(1500); for(const ch of String(solve(t5))+'0') press5(ch);
+ok(cur5()!==t5,'G2: zusätzliche 0 wird sofort gewertet ('+t5+' → '+solve(t5)+'0)');
+t5=cur5(); w5.__adv(1500); for(const ch of String(solve(t5)).slice(0,-1)) press5(ch);
+await sleep(600); ok(cur5()===t5,'G2: zu kurze Antwort, nach 0,6 s noch nicht gewertet');
+await sleep(1100); ok(cur5()!==t5,'G2: zu kurze Antwort nach 1,5 s gewertet');
+w5.__adv(60001); await sleep(600);
+ok(/1richtig2Fehler/.test(d5.body.textContent.replace(/\s/g,'')),'G2-Sprint: 1 richtig, 2 Fehler');
+ok(errs5.length===0,'keine Skriptfehler Teil 5 '+errs5.join('|'));
 process.exit();
