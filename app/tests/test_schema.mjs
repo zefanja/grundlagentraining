@@ -218,7 +218,29 @@ ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascad
   await as('authenticated',T1,`select teacher_paper($1,'2026-10-01','T','M7',37,0)`,[a.id]);
   j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-02','T','M7',37,0) j`,[a.id]))[0].j;
   st = await stu();
-  ok(j.student.advanced === 'set' && st.set_id === 'R1' && st.stage === 1 && st.done.some(x => x.set === 'M7'), 'M7 abgeschlossen: weiter mit R1');
+  ok(j.student.advanced === 'set' && st.set_id === 'G1' && st.stage === 1 && st.done.some(x => x.set === 'M7'), 'M7 abgeschlossen: weiter mit G1');
+  // G7 → R1; Ziel in G7 ist niedriger (längere Antworten): Papierziel bleibt, App-Ziel × 0,68
+  await db.exec(`update students set set_id = 'G7', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
+  await as('authenticated',T1,`select teacher_paper($1,'2026-10-03','T','G7',37,0)`,[a.id]);
+  j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-04','T','G7',37,0) j`,[a.id]))[0].j;
+  st = await stu();
+  ok(j.student.advanced === 'set' && st.set_id === 'R1', 'G7 abgeschlossen: weiter mit R1');
+  await db.exec(`update students set goal_app = 40 where id = '${a.id}'`);
+  const gg = (await db.query(`select _goal($1,'app') a, _goal($1,'app','G7') g7, _goal($1,'app','G3') g3, _goal($1,'papier','G7') p, _goal($1,'papier') p0`, [a.id])).rows[0];
+  ok(gg.a === 40 && gg.g7 === 27 && gg.g3 === 40 && gg.p === gg.p0, 'App-Ziel pro Satz: 40 → G7 27, G3 40; Papier unverändert ' + JSON.stringify(gg));
+  await db.exec(`update students set goal_app = 0 where id = '${a.id}'`);
+  // gleiche Faktoren in shared.js und schema.sql, passend zu den Tipps pro Aufgabe
+  { const g = {}; new Function('globalThis', fs.readFileSync(new URL('../web/shared.js', import.meta.url), 'utf8').replace(/\}\)\(typeof window[^\n]*$/, '})(globalThis);'))(g); const S = g.ST;
+    let same = true, fits = true, info = [];
+    for (const id of S.IDS) {
+      const sql = +(await db.query(`select _set_factor($1) f`, [id])).rows[0].f, js = S.SET_FACTOR[id] || 1;
+      if (Math.abs(sql - js) > 1e-9) same = false;
+      const F = S.facts(id), taps = F.reduce((t, f) => t + String(f.r).length + (f.auto || f.fmt === 'rest' ? 0 : 1), 0) / F.length;
+      if (id[0] === 'G' && Math.abs(Math.min(1, 2.7 / taps) - js) > 0.04) { fits = false; info.push(id + ' ' + (2.7 / taps).toFixed(2)); }
+    }
+    ok(same, 'Zielfaktoren gleich in shared.js und schema.sql');
+    ok(fits, 'Zielfaktoren passen zu den Tipps pro Aufgabe ' + info.join(', '));
+  }
   // letzter Satz R4: fertig, bleibt R4
   await db.exec(`update students set set_id = 'R4', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
   await as('authenticated',T1,`select teacher_paper($1,'2026-10-05','T','R4',37,0)`,[a.id]);

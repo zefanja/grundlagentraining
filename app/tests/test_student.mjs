@@ -141,4 +141,47 @@ ok(at3.length===12&&okEnc,'DB: Antwort als q·10+Rest gespeichert '+JSON.stringi
 d3.querySelector('#rep').click(); await sleep(100);
 ok(/fehl(en|t)|kein Rest/.test(d3.body.textContent),'Reparatur zeigt den Rechenweg: '+d3.querySelector('.stage').textContent.replace(/\s+/g,' ').slice(0,80));
 ok(errs3.length===0,'keine Skriptfehler Teil 3 '+errs3.join('|'));
+
+// ---- Teil 4: Modul G. G3 geht nach der letzten Ziffer von selbst weiter, G1/G2 brauchen OK ----
+const [st4]=await as('authenticated',T1,`insert into students(class_id,code,set_id,stage,tap_rate) values ($1,'G3K','G3',1,120) returning *`,[cls.id]);
+const PIN4=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st4.id]))[0].j.pin;
+const dom4=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#p='+PIN4,pretendToBeVisual:true,beforeParse(w){
+  let clock=0; w.__clock=v=>clock=v; w.__adv=d=>clock+=d; w.performance.now=()=>clock;
+  w.requestAnimationFrame=cb=>setTimeout(()=>cb(clock),5); w.cancelAnimationFrame=id=>clearTimeout(id);
+  w.fetch=async(url,opts)=>{const fn=url.split('/rpc/')[1];const a=JSON.parse(opts.body);const keys=Object.keys(a);
+    const sql=`select public.${fn}(${keys.map((k,i)=>k+'=>$'+(i+1)+(k==='p_attempts'?'::jsonb':'')).join(',')}) j`;
+    const vals=keys.map(k=>k==='p_attempts'?JSON.stringify(a[k]):a[k]);
+    const rows=await as('anon',null,sql,vals); return {ok:true,status:200,json:async()=>rows[0].j};};
+}});
+const w4=dom4.window,d4=w4.document;const errs4=[];w4.addEventListener('error',e=>errs4.push(e.message));
+const press4=k=>{const b=d4.querySelector(`.pad button[data-k="${k}"]`);if(!b)throw new Error('no key '+k+' in '+d4.body.textContent.slice(0,80));b.dispatchEvent(new w4.MouseEvent('pointerdown',{bubbles:true}))};
+await sleep(700);
+ok(d4.body.textContent.includes('Hallo G3K')&&d4.body.textContent.includes('Zehnerübergang mit Zweistelligen'),'G3: Startseite');
+w4.__clock(0); d4.querySelector('#go').click(); await sleep(2700);
+let nAuto=0, nOk=0, lateTried=false, faktT=null;
+for(let i=0;i<14;i++){
+  const raw=d4.querySelector('#prob').textContent, t=raw.split(' =')[0];
+  let r=solve(t);
+  const isG3=/^\d+ [+−] \d+$/.test(t)&&!/0 [+−] \d+0$/.test(t)&&!/^\d+0 [+−] \d+0$/.test(t);
+  w4.__adv(1500);
+  if(isG3&&!faktT){ faktT=t; r=r-r%10+((r%10)+1)%10; }   // Einer falsch: Faktenfehler
+  for(const ch of String(r)) press4(ch);
+  const still=d4.querySelector('#prob').textContent.startsWith(t+' =');
+  if(isG3){ nAuto++; if(still) throw new Error('kein automatisches Weiter bei '+t);
+    if(!lateTried){ lateTried=true; press4('ok'); } }   // verspätetes OK direkt danach: wird ignoriert
+  else { nOk++; if(!still) throw new Error('G1/G2 ohne OK weitergeschaltet: '+t); press4('ok'); }
+}
+w4.__adv(60001); await sleep(600);
+ok(nAuto>0&&nOk>0,'G3-Sprint enthält Aufgaben mit und ohne OK ('+nAuto+' automatisch, '+nOk+' mit OK)');
+ok(/13richtig1Fehler/.test(d4.body.textContent.replace(/\s/g,'')),'G3-Sprint: 13 richtig, 1 Fehler, verspätetes OK zählt nicht als Lücke');
+const at4=(await db.query(`select a.fact,a.set_id,a.given,a.ok from attempts a join sprints s on s.id=a.sprint_id where s.student_id=$1 order by a.id`,[st4.id])).rows;
+ok(at4.filter(r=>r.set_id[0]==='G').length===14&&at4.filter(r=>r.set_id[0]==='G').every(r=>/^G\d\|/.test(r.fact)),'DB: G-Antworten unter dem Schlüssel gespeichert '+JSON.stringify(at4.slice(0,2)));
+const baseErr=at4.filter(r=>r.set_id[0]==='A');
+ok(baseErr.length===1&&!baseErr[0].ok,'Faktenfehler bei '+faktT+' zählt auch bei der Grundaufgabe '+JSON.stringify(baseErr));
+const mem4=(await db.query(`select fact from fact_memory where student_id=$1`,[st4.id])).rows.map(r=>r.fact);
+ok(mem4.some(f=>f.startsWith('G3|'))&&mem4.includes(baseErr[0]&&baseErr[0].fact),'Gedächtnis: G-Schlüssel und Grundaufgabe');
+d4.querySelector('#rep').click(); await sleep(100); press4('ok'); await sleep(50);
+const rq=d4.querySelector('#prob').textContent.split(' =')[0]; for(const ch of String(solve(rq))) press4(ch); await sleep(400);
+ok(d4.body.textContent.includes('Anschauen'),'Reparatur: G3 auch ohne OK (nächster Schritt erreicht)');
+ok(errs4.length===0,'keine Skriptfehler Teil 4 '+errs4.join('|'));
 process.exit();

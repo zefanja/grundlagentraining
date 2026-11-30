@@ -381,7 +381,7 @@ async function loadStudentFacts(s) {
     const list = (data || []).filter(r => r.n >= 2).map(r => ({ ...r, rate: r.errors / r.n })).sort((a, b) => (b.rate - a.rate) || (b.median_ms - a.median_ms)).slice(0, 10);
     if (!$('#stufacts')) return;
     el.className = '';
-    el.innerHTML = list.length ? `<table><thead><tr><th>Aufgabe</th><th>Satz</th><th class="num">Versuche</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${list.map(r => `<tr><td>${esc(r.fact)}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.n}</td><td class="num">${r.errors}</td><td class="num">${(r.median_ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch zu wenige App-Antworten.</p>';
+    el.innerHTML = list.length ? `<table><thead><tr><th>Aufgabe</th><th>Satz</th><th class="num">Versuche</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${list.map(r => `<tr><td>${esc(String(r.fact).replace(/^G\d\|/, 'wie '))}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.n}</td><td class="num">${r.errors}</td><td class="num">${(r.median_ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch zu wenige App-Antworten.</p>';
   } catch (e) { el.textContent = 'Konnte nicht geladen werden.'; }
 }
 function viewFakten() {
@@ -419,7 +419,7 @@ function viewVerwalten() {
   const c = cls();
   const clsRows = classes.map(k => `<tr><td><input type="text" data-act="rencls" data-cid="${esc(k.id)}" value="${esc(k.name)}" aria-label="Klassenname"></td><td><label class="small" style="white-space:nowrap"><input type="checkbox" data-act="paper" data-cid="${esc(k.id)}"${k.paper ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Papier</label></td><td><button class="sm warn" data-act="delcls" data-cid="${esc(k.id)}">Löschen</button></td></tr>`).join('');
   const setOpts = v => S.IDS.map(id => `<option${id === v ? ' selected' : ''}>${id}</option>`).join('');
-  const stu = students.map(s => `<tr data-sid="${esc(s.id)}"><td><input type="text" data-f="code" value="${esc(s.code)}" style="width:6em" aria-label="Kürzel"></td><td><select data-f="grp" aria-label="Gruppe">${['A', 'B', 'C'].map(g => `<option${g === s.grp ? ' selected' : ''}>${g}</option>`).join('')}</select></td>${P() ? `<td class="num"><input type="number" data-f="write_rate" value="${s.write_rate || ''}" aria-label="Schreibtempo"></td>` : ''}<td class="num"><input type="number" data-f="tap_rate" value="${s.tap_rate || ''}" aria-label="Tipptempo"></td>${P() ? `<td class="num"><input type="number" data-f="goal_paper" value="${s.goal_paper || ''}" placeholder="${S.goalPaper(s)}" aria-label="Ziel Papier"></td>` : ''}<td class="num"><input type="number" data-f="goal_app" value="${s.goal_app || ''}" placeholder="${S.goalApp(s)}" aria-label="Ziel App"></td><td><select data-f="set_id" aria-label="Satz">${setOpts(s.set_id)}</select></td><td><select data-f="stage" aria-label="Stufe"><option value="1"${s.stage === 1 ? ' selected' : ''}>Akq.</option><option value="2"${s.stage === 2 ? ' selected' : ''}>Fl.</option></select></td><td>${pins[s.id] ? `<span class="pinv">${esc(fmtPin(pins[s.id]))}</span>` : s.has_pin ? '<span class="muted small">gesetzt</span>' : '<span class="chip bad">keine</span>'} <button class="sm" data-act="pin">neu</button></td><td><button class="sm warn" data-act="delstu" aria-label="Kind entfernen">✕</button></td></tr>`).join('');
+  const stu = students.map(s => `<tr data-sid="${esc(s.id)}"><td><input type="text" data-f="code" value="${esc(s.code)}" style="width:6em" aria-label="Kürzel"></td><td><select data-f="grp" aria-label="Gruppe">${['A', 'B', 'C'].map(g => `<option${g === s.grp ? ' selected' : ''}>${g}</option>`).join('')}</select></td>${P() ? `<td class="num"><input type="number" data-f="write_rate" value="${s.write_rate || ''}" aria-label="Schreibtempo"></td>` : ''}<td class="num"><input type="number" data-f="tap_rate" value="${s.tap_rate || ''}" aria-label="Tipptempo"></td>${P() ? `<td class="num"><input type="number" data-f="goal_paper" value="${s.goal_paper || ''}" placeholder="${S.goalPaper(s)}" aria-label="Ziel Papier"></td>` : ''}<td class="num"><input type="number" data-f="goal_app" value="${s.goal_app || ''}" placeholder="${S.goalBase(s)}" aria-label="Ziel App"></td><td><select data-f="set_id" aria-label="Satz">${setOpts(s.set_id)}</select></td><td><select data-f="stage" aria-label="Stufe"><option value="1"${s.stage === 1 ? ' selected' : ''}>Akq.</option><option value="2"${s.stage === 2 ? ' selected' : ''}>Fl.</option></select></td><td>${pins[s.id] ? `<span class="pinv">${esc(fmtPin(pins[s.id]))}</span>` : s.has_pin ? '<span class="muted small">gesetzt</span>' : '<span class="chip bad">keine</span>'} <button class="sm" data-act="pin">neu</button></td><td><button class="sm warn" data-act="delstu" aria-label="Kind entfernen">✕</button></td></tr>`).join('');
   return `<div class="grid2">
   <div><h2>Klassen</h2>${clsRows ? `<table><thead><tr><th>Name</th><th title="Papier-Sprints, Papierziele und Papiertests anzeigen">Papier-Sprints</th><th></th></tr></thead><tbody>${clsRows}</tbody></table>` : '<p class="muted">Noch keine Klasse.</p>'}
     <div class="bar" style="margin-top:12px"><input type="text" id="n-cls" placeholder="z. B. 6b" aria-label="Neue Klasse"><button class="pri" data-act="addcls">Klasse anlegen</button></div></div>
@@ -515,14 +515,14 @@ function classStats(studs, rows, paper) {
   rows.forEach(r => {
     if (r.mode !== 'sprint' || (r.medium === 'app' && !r.in_class) || r.d < start) return;
     const s = byId.get(r.student_id); if (!s) return;
-    const g = r.medium === 'app' ? S.goalApp(s) : S.goalPaper(s); if (!g) return;
+    const g = r.medium === 'app' ? S.goalApp(s, r.set_id) : S.goalPaper(s); if (!g) return;
     const k = weekOf(r.d) + '|' + r.medium + '|' + s.id; (per[k] = per[k] || []).push(r.correct / g);
   });
   const ser = { papier: W.map(() => []), app: W.map(() => []) };
   Object.entries(per).forEach(([k, v]) => { const [wk, m] = k.split('|'); const i = W.indexOf(wk); if (i >= 0) ser[m][i].push(median(v)); });
   const done = W.map(wk => studs.reduce((a, s) => a + (s.done || []).filter(x => weekOf(x.d) === wk).length, 0));
   const st = studs.map(s => status(s, rows));
-  const recent = studs.map(s => { const v = rows.filter(r => r.student_id === s.id && r.medium === M && (M === 'papier' || r.in_class) && r.mode === 'sprint' && dnum(t) - dnum(r.d) < 14).map(r => r.correct / (M === 'app' ? S.goalApp(s) : S.goalPaper(s))); return v.length ? median(v) : null; }).filter(v => v != null);
+  const recent = studs.map(s => { const v = rows.filter(r => r.student_id === s.id && r.medium === M && (M === 'papier' || r.in_class) && r.mode === 'sprint' && dnum(t) - dnum(r.d) < 14).map(r => r.correct / (M === 'app' ? S.goalApp(s, r.set_id) : S.goalPaper(s))); return v.length ? median(v) : null; }).filter(v => v != null);
   return {
     W, done, n: studs.length, M, main: M === 'papier' ? ser.papier.map(a => ({ v: median(a), n: a.length })) : ser.app.map(a => ({ v: median(a), n: a.length })),
     papier: ser.papier.map(a => ({ v: median(a), n: a.length })), app: ser.app.map(a => ({ v: median(a), n: a.length })),
@@ -723,7 +723,7 @@ function bind() {
       if (f === 'code') { v = v.trim(); if (!v) return; }
       const patch = { [f]: v }; if (f === 'set_id' || f === 'stage') patch.since = today();
       try { await updateStudent(s, patch); } catch (err) { return; }
-      if (['write_rate', 'tap_rate', 'goal_paper', 'goal_app'].includes(f)) { const gp = tr.querySelector('[data-f=goal_paper]'); if (gp) gp.placeholder = S.goalPaper(s); tr.querySelector('[data-f=goal_app]').placeholder = S.goalApp(s); }
+      if (['write_rate', 'tap_rate', 'goal_paper', 'goal_app'].includes(f)) { const gp = tr.querySelector('[data-f=goal_paper]'); if (gp) gp.placeholder = S.goalPaper(s); tr.querySelector('[data-f=goal_app]').placeholder = S.goalBase(s); }
     }
   });
   main.addEventListener('keydown', e => {

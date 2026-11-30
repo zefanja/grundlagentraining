@@ -52,7 +52,7 @@
     return items.map((f, i) => {
       const ok = !wrong.has(i), dif = difficulty(f);
       const ms = Math.round(clamp(base * (0.55 + 0.9 * dif) * (ok ? 1 : 1.5) * (0.8 + r() * 0.4), 500, 15000));
-      return { f: f.t, s: f.s, g: ok ? f.r : f.r + pick(r, [-2, -1, 1, 2, 10]), ok, ms };
+      return { f: S.keyOf(f), s: f.s, g: ok ? f.r : f.r + pick(r, [-2, -1, 1, 2, 10]), ok, ms };
     });
   }
 

@@ -41,6 +41,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .secs{position:absolute;top:14px;right:18px;font-variant-numeric:tabular-nums;color:var(--muted);font-size:15px}
 .prob{font-size:clamp(44px,13vw,64px);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
 .prob.long{font-size:clamp(34px,10.5vw,60px)}
+.prob.xlong{font-size:clamp(30px,9vw,56px)}
 .ans{min-width:3.2ch;border-bottom:4px solid var(--teal);display:inline-block;text-align:center;color:var(--teal)}
 .ans.empty::after{content:"";display:inline-block;width:3px;height:.9em;background:var(--teal);vertical-align:-.1em;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
@@ -133,15 +134,30 @@ function typeKey(k, max) {
 }
 // Aufgabe mit Eingabe. Division mit Rest: nach der ersten Ziffer setzt die App das R selbst (7 → „7 R _“).
 const isRest = f => f.fmt === 'rest';
-const maxLen = f => isRest(f) ? 2 : 3;
+const maxLen = f => isRest(f) ? 2 : f.s && f.s[0] === 'G' ? 4 : 3;
+// G3–G5: Die Lösung hat immer gleich viele Ziffern, nach der letzten Ziffer geht es von selbst weiter.
+const autoDone = f => f.auto && buf.length === String(f.r).length;
+let lastAuto = -1e9;   // ein OK direkt nach dem automatischen Weiter wird ignoriert (sonst zählt es als Lücke)
+const lateOk = () => buf === '' && performance.now() - lastAuto < 600;
 const ansSpan = v => '<span class="ans' + (v ? '' : ' empty') + '">' + S.esc(v) + '</span>';
 function probHTML(f) {
+  if (f.t.includes('▢')) return S.esc(f.t).replace('▢', ansSpan(buf));
   if (!isRest(f) || !buf) return S.esc(f.t) + ' = ' + ansSpan(buf);
   return S.esc(f.t) + ' = <span style="color:var(--teal)">' + S.esc(buf[0]) + ' R</span> ' + ansSpan(buf.slice(1));
 }
 const guess = f => buf === '' ? null : isRest(f) ? +buf[0] * 10 + (buf[1] ? +buf[1] : 0) : +buf;
-const setProb = (el, f) => { el.classList.toggle('long', isRest(f)); el.innerHTML = probHTML(f); };
-const solved = f => S.esc(f.t) + ' = ' + S.esc(S.ansText(f));
+// Schriftgröße nach der Länge der ganzen Zeile (mit Lösung), damit 1000 − 450 = 550 auch auf 360 px passt
+const probLen = f => isRest(f) ? f.t.length + 8 : f.t.includes('▢') ? f.t.length - 1 + String(f.r).length : f.t.length + 3 + String(f.r).length;
+const setProb = (el, f) => { const n = probLen(f); el.classList.toggle('long', n >= 14 && n < 16); el.classList.toggle('xlong', n >= 16); el.innerHTML = probHTML(f); };
+const solved = f => f.t.includes('▢') ? S.esc(f.t.replace('▢', S.ansText(f))) : S.esc(f.t) + ' = ' + S.esc(S.ansText(f));
+// Antwort festhalten. G: gespeichert wird unter dem Schlüssel (z. B. „G2|3·7“); bei einem Faktenfehler
+// kommt ein Fehler bei der Grundaufgabe dazu (extra), damit sie im 1×1 / 1+1 wieder öfter drankommt.
+function record(att, extra, f, g, ms) {
+  const ok = g === f.r;
+  att.push({ f: S.keyOf(f), s: f.s, g, ok, ms });
+  if (S.gError(f, g) === 'fakt' && f.base && f.base.s) extra.push({ f: f.base.t, s: f.base.s, g: null, ok: false, ms });
+  return ok;
+}
 function stopAll() { cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
 
 /* ---------- Offline-Puffer ---------- */
@@ -331,7 +347,7 @@ function countdown(next) {
 function viewSprint(counted) {
   stopAll();
   const mem = S.memMap(me.mem);   // FSRS: fällige ältere Fakten zuerst
-  let items = S.sprintItems(me.set, 60, null, mem), i = 0, att = [], shown = 0, cur = null, done = false;
+  let items = S.sprintItems(me.set, 60, null, mem), i = 0, att = [], extra = [], tried = [], shown = 0, cur = null, done = false;
   const t0 = performance.now();
   app.innerHTML = `<div class="stage"><div class="timer"><i id="tb"></i></div><div class="secs" id="secs">60</div>
     <div class="prob" id="prob"></div><div class="note">Weiß nicht? OK drücken und weiter.</div></div>${padHTML()}`;
@@ -347,14 +363,14 @@ function viewSprint(counted) {
   const finish = () => {
     if (done) return; done = true; stopAll();
     const correct = att.filter(a => a.ok).length, errors = att.length - correct;
-    const wrong = []; att.forEach(a => { if (!a.ok && !wrong.some(w => w.t === a.f)) { const it = items.find(x => x.t === a.f && x.s === a.s); if (it) wrong.push(it); } });
-    viewResult(correct, errors, wrong, save({ p_mode: 'sprint', p_set: me.set, p_correct: correct, p_errors: errors, p_attempts: att }), !!counted);
+    const wrong = []; att.forEach((a, j) => { if (!a.ok && !wrong.some(w => S.keyOf(w) === a.f && w.s === a.s)) wrong.push(tried[j]); });
+    viewResult(correct, errors, wrong, save({ p_mode: 'sprint', p_set: me.set, p_correct: correct, p_errors: errors, p_attempts: att.concat(extra) }), !!counted);
   };
   onKey = k => {
     if (done) return;
-    if (k !== 'ok') { typeKey(k, maxLen(cur)); return draw(); }
-    const g = guess(cur);
-    att.push({ f: cur.t, s: cur.s, g, ok: g === cur.r, ms: Math.round(performance.now() - shown) });
+    if (k !== 'ok') { typeKey(k, maxLen(cur)); draw(); if (!autoDone(cur)) return; lastAuto = performance.now(); }
+    else if (lateOk()) return;
+    record(att, extra, cur, guess(cur), Math.round(performance.now() - shown)); tried.push(cur);
     i++; next();
   };
   next(); raf = requestAnimationFrame(frame);
@@ -401,7 +417,8 @@ function viewRepair(list) {
     const draw = () => setProb($('#prob'), q.f);
     draw();
     onKey = k => {
-      if (k !== 'ok') { typeKey(k, maxLen(q.f)); return draw(); }
+      if (k !== 'ok') { typeKey(k, maxLen(q.f)); draw(); if (!autoDone(q.f)) return; lastAuto = performance.now(); }
+      else if (lateOk()) return;
       if (guess(q.f) === q.f.r) { q.n++; doneN++; $('#prob').classList.add('flash-ok'); onKey = null; if (q.n < 3) queue.splice(Math.min(1, queue.length), 0, q); timers.push(setTimeout(step, 350)); }
       else { $('#prob').classList.remove('flash-bad'); void $('#prob').offsetWidth; $('#prob').classList.add('flash-bad'); onKey = null; timers.push(setTimeout(() => { queue.unshift(q); step(); }, 450)); }
     };
@@ -414,12 +431,12 @@ function viewPractice() {
   stopAll();
   let pool = S.facts(me.set); if (pool.length > 20) pool = S.shuffle(pool.slice()).slice(0, 20);
   const items = S.shuffle(pool.map(f => ({ f, n: 0 })));
-  const total = items.length * 2; let doneN = 0, att = [], shown = 0;
+  const total = items.length * 2; let doneN = 0, att = [], extra = [], shown = 0;
   let queue = items.slice();
   const finish = () => {
     stopAll();
     const ok = att.filter(a => a.ok).length;
-    save({ p_mode: 'ueben', p_set: me.set, p_correct: ok, p_errors: att.length - ok, p_attempts: att });
+    save({ p_mode: 'ueben', p_set: me.set, p_correct: ok, p_errors: att.length - ok, p_attempts: att.concat(extra) });
     viewHome('<b>Satz geübt.</b> Jede Aufgabe zweimal richtig und schnell. Jetzt ein Sprint?');
   };
   const askNext = () => {
@@ -430,9 +447,9 @@ function viewPractice() {
     const draw = () => setProb($('#prob'), q.f);
     draw();
     onKey = k => {
-      if (k !== 'ok') { typeKey(k, maxLen(q.f)); return draw(); }
-      const ms = Math.round(performance.now() - shown), g = guess(q.f), right = g === q.f.r;
-      att.push({ f: q.f.t, s: q.f.s, g, ok: right, ms });
+      if (k !== 'ok') { typeKey(k, maxLen(q.f)); draw(); if (!autoDone(q.f)) return; lastAuto = performance.now(); }
+      else if (lateOk()) return;
+      const ms = Math.round(performance.now() - shown), g = guess(q.f), right = record(att, extra, q.f, g, ms);
       if (right && ms < 4000) {
         q.n++; doneN++; onKey = null; $('#prob').classList.add('flash-ok');
         if (q.n < 2) queue.splice(Math.min(queue.length, 3 + Math.floor(Math.random() * 3)), 0, q);
