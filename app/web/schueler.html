@@ -133,10 +133,13 @@ function typeKey(k, max) {
 function stopAll() { cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
 
 /* ---------- Offline-Puffer ---------- */
+let lastAdvance = null;   // automatischer Stufen-/Satzwechsel oder bestandene Kontrolle (vom Server)
 async function save(payload) {
+  lastAdvance = null;
   try {
     const r = await rpc('student_save', Object.assign({ p_token: token }, payload));
     if (r && r.error === 'session') { logout(true); return false; }
+    if (r && r.student) lastAdvance = r.student;
     return r && r.ok ? (r.in_class ? 'class' : 'ok') : false;
   } catch (e) {
     const q = ls.get(LS_PENDING, []); q.push(payload); ls.set(LS_PENDING, q.slice(-30)); return false;
@@ -350,9 +353,18 @@ function viewResult(correct, errors, wrong, saving, inClass) {
     <div class="card"><div class="fig"><div><b>${correct}</b><span>richtig</span></div><div><b>${errors}</b><span>Fehler und Lücken</span></div><div><b>${goal}</b><span>dein Ziel</span></div></div>
       <div class="bar" style="margin-top:14px"><i style="width:${Math.min(100, correct / goal * 100)}%"></i></div>
       <p style="margin:12px 0 0">${hit ? '<b>Ziel erreicht.</b> Stark!' : correct >= goal ? 'Schnell genug, aber noch zu viele Fehler. Genau zählt mehr als schnell.' : 'Noch ' + (goal - correct) + ' bis zum Ziel. Vergleich dich nur mit dir selbst.'}</p>
-      <p class="muted" id="sv" style="margin:6px 0 0">Wird gespeichert…</p></div>
+      <p class="muted" id="sv" style="margin:6px 0 0">Wird gespeichert…</p><div id="adv"></div></div>
     ${wrong.length ? `<div class="card"><b>Diese Aufgaben reparieren wir jetzt:</b><ul class="wrong">${wrong.map(w => `<li>${S.esc(w.t)} = ${w.r}</li>`).join('')}</ul><button class="big" id="rep">Reparieren</button></div>` : '<div class="card"><b>Keine Fehler.</b></div>'}
     <button class="big sec" id="home">Fertig</button></div>`;
+  saving.then(() => {
+    const a = lastAdvance, el = $('#adv'); if (!a || !el) return;
+    const m = [];
+    if (a.advanced === 'stage') m.push('<b>Zweimal ohne Fehler!</b> Ab jetzt geht es um Tempo: Flüssigkeit in ' + S.esc(a.set_id) + '.');
+    if (a.advanced === 'set') m.push('<b>Satz geschafft!</b> Weiter geht es mit ' + S.esc(a.set_id) + ': ' + S.esc(S.setName(a.set_id)) + '.');
+    if (a.advanced === 'fertig') m.push('<b>Du hast alle Sätze geschafft!</b>');
+    if ((a.checks || []).length) m.push('Wiederholung bestanden: ' + a.checks.map(S.esc).join(', ') + ' sitzt noch.');
+    if (m.length) el.innerHTML = '<p style="margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--teal2)">' + m.join('<br>') + '</p>';
+  });
   saving.then(ok => { const el = $('#sv'); if (el) el.textContent = ok === 'class' ? 'Gespeichert: zählt als Unterrichtssprint.' : ok ? (inClass ? 'Gespeichert, aber als Übung (Freigabe war schon vorbei).' : 'Gespeichert als Übung.') : 'Ohne Verbindung: wird später gesendet.'; });
   $('#home').onclick = () => shared() ? logout(false) : start();
   const r = $('#rep'); if (r) r.onclick = () => viewRepair(wrong);

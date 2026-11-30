@@ -62,10 +62,14 @@ Unter *Verwalten → Aus Klassenliste importieren* eine Excel-Datei (.xlsx) oder
 - Danach erzeugt die App die PINs und bietet die **Zuordnungsliste** (Nr., Name, Vorname, Kürzel) zum Drucken/als PDF und als CSV an. Diese Liste lokal bei deinen Unterlagen aufbewahren; nach dem Neuladen der Seite sind die Namen weg.
 - Aus Namen abgeleitete Kürzel (z. B. „MUELAN“) sind bewusst nicht vorgesehen: Sie wären in der Klasse sofort zuzuordnen und damit personenbezogene Daten in der Cloud.
 
+## Papier ein- oder ausschalten (pro Klasse)
+
+Standardmäßig arbeitet eine Klasse **nur mit der App**. Alles, was zum Papier gehört (Reiter „Papier erfassen“, Papierwerte und -ziele, Schreibtempo, Eingangs-/Halbjahrestest, Papier in der Auswertung), ist ausgeblendet. Unter *Verwalten → Klassen* lässt es sich mit dem Häkchen **Papier-Sprints** für eine Klasse einschalten. Die Auswertung rechnet ohne Papier mit den App-Unterrichtssprints.
+
 ## Auswertung und Demo
 
 - **Auswertung** (eigener Reiter): Kennzahlen der Klasse, Entwicklung von Papier und App im Verhältnis zum persönlichen Ziel (Median pro Woche, mit Tabellenansicht), abgeschlossene Sätze pro Woche, Eingangstest und letzter Test je Rechenart sowie alle Klassen im Vergleich.
-- **Demodaten** (unter *Verwalten → Demo zum Vorführen*): lädt zwei erfundene Klassen (Demo 5a mit Plus/Minus, Demo 6b mit Einmaleins) mit 8 Wochen Verlauf, gut zum Zeigen in der Fachschaft. Demo-Klassen sind in der Auswahl mit „(Demo)“ markiert und werden mit „Demodaten entfernen“ samt allen Werten gelöscht; echte Klassen bleiben unberührt.
+- **Demodaten** (unter *Verwalten → Demo zum Vorführen*): lädt zwei erfundene Klassen mit 8 Wochen Verlauf: Demo 5a (Plus/Minus, nur App) und Demo 6b (Einmaleins, App und Papier), gut zum Zeigen in der Fachschaft. Demo-Klassen sind in der Auswahl mit „(Demo)“ markiert und werden mit „Demodaten entfernen“ samt allen Werten gelöscht; echte Klassen bleiben unberührt.
 
 ## Ablauf mit den Kindern
 
@@ -73,7 +77,21 @@ Unter *Verwalten → Aus Klassenliste importieren* eine Excel-Datei (.xlsx) oder
 2. Erster Start: **Tipptest** (30 Sekunden). Daraus berechnet die App das persönliche App-Ziel.
 3. Im Unterricht: **Unterrichtssprint freigeben** (siehe unten), die Kinder starten den Sprint (1 Minute) → Ergebnis → **Reparieren** (jede falsche Aufgabe dreimal: anschauen, abdecken, eintippen). Optional **Üben**: jede Aufgabe des Satzes zweimal richtig und schnell.
 4. Papier läuft weiter wie bisher: Kontrollsprint am Freitag auf Papier, Wert in der Lehrer-App unter „Papier erfassen“ eintragen.
-5. Satzwechsel entscheidest du in der Lehrer-App („Weiter zu M6“). Die Schüler-App übernimmt den neuen Satz beim nächsten Öffnen.
+5. Stufen- und Satzwechsel macht die App **automatisch** (siehe unten). Die Schüler-App zeigt den Wechsel direkt nach dem Sprint an.
+
+## Stufen, Kriterien und Kontrollen (automatisch)
+
+Nach jedem zählenden Sprint (Papierwert oder App-Sprint im Unterrichtsfenster) prüft der Server:
+
+| Stufe | Kriterium (2 Sprints in Folge, im selben Medium) | dann |
+|---|---|---|
+| 1 Akquisition | 0 Fehler | Stufe 2 Flüssigkeit |
+| 2 Flüssigkeit | mindestens Ziel, höchstens 2 Fehler | Satz fertig, nächster Satz (Stufe 1) |
+
+- Es zählen nur Sprints **nach** dem letzten Wechsel; Papier und App werden getrennt betrachtet, eines reicht.
+- **Kontrollen** 7, 14 und 28 Tage nach Satzende: Eine fällige Kontrolle gilt als bestanden, sobald ein zählender Sprint das Ziel erreicht (höchstens 2 Fehler). Höchstens eine pro Satz und Tag. Ist eine Kontrolle seit mehr als 7 Tagen fällig, zeigt die Lehrer-App „überfällig“.
+- Nach der 28-Tage-Kontrolle gilt der Satz als gefestigt. Er bleibt über die Mischung der Sprints (20 % ältere Sätze) im Training.
+- Von Hand eingreifen geht weiterhin unter „Schüler“ (Stufe/Satz wechseln, Kontrolle bestanden/nicht bestanden).
 
 ## Was zählt: Unterrichtssprint statt Üben zu Hause
 

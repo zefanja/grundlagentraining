@@ -7,7 +7,7 @@ html=html.replace('<script src="config.js"></script>','<script>window.SPRINT_CON
  .replace('<script src="shared.js"></script>',()=>'<script>'+fs.readFileSync(P+'shared.js','utf8')+'</script>');
 const today=new Date().toISOString().slice(0,10);
 const add=(s,n)=>new Date(Date.parse(s)+n*864e5).toISOString().slice(0,10);
-const T={classes:[{id:'c1',name:'6b',join_code:'K7M3QX',created_at:'1'}],
+const T={classes:[{id:'c1',name:'6b',join_code:'K7M3QX',created_at:'1',paper:true}],
  students:[{id:'s1',class_id:'c1',code:'01',grp:'B',write_rate:90,tap_rate:120,goal_paper:0,goal_app:0,set_id:'M5',stage:2,since:add(today,-20),done:[{set:'M4',d:add(today,-21),checks:[]}],diag:[],has_pin:true},
            {id:'s2',class_id:'c1',code:'02',grp:'A',write_rate:0,tap_rate:0,goal_paper:0,goal_app:0,set_id:'A6',stage:1,since:add(today,-3),done:[],diag:[],has_pin:false}],
  sprints:[]};
@@ -24,7 +24,7 @@ class B{constructor(t){this.t=t;this.f=[];this.op='select';this.p=null;this.one=
   if(this.op==='delete'){T[this.t]=tb.filter(r=>!m.includes(r));return m}
   return this.rng?m.slice(this.rng[0],this.rng[1]+1):m}
  then(res,rej){return Promise.resolve({data:this.exec(),error:null}).then(res,rej)}}
-const rpcs={teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return{ok:true}},teacher_new_pin:a=>{calls.push('pin:'+a.p_student);return{pin:'0'+String(1000000+id++).slice(-7)}},
+const rpcs={teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return a.p_correct===41?{ok:true,id:9999,student:{advanced:'set',checks:['M4'],set_id:'A7',stage:1,since:today,since_sprint:9999,done:[{set:'A6',d:today,checks:[]}]}}:{ok:true}},teacher_new_pin:a=>{calls.push('pin:'+a.p_student);return{pin:'0'+String(1000000+id++).slice(-7)}},
  teacher_fact_stats:a=>[{fact:'7 · 8',set_id:'M7',n:12,errors:4,median_ms:3800},{fact:'56 : 8',set_id:'M7',n:6,errors:1,median_ms:3100},{fact:'4 · 6',set_id:'M5',n:9,errors:0,median_ms:1200},{fact:'8 + 5',set_id:'A6',n:5,errors:1,median_ms:2400}]};
 const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/lehrer.html#erfassen',pretendToBeVisual:true,beforeParse(w){
  w.__fake={auth:{getSession:async()=>({data:{session:{user:{id:'t'}}}}),signOut:async()=>{}},from:t=>new B(t),rpc:(fn,a)=>Promise.resolve({data:rpcs[fn](a),error:null})};
@@ -41,6 +41,11 @@ ok(d.querySelectorAll('#sheet tbody tr').length===2,'erfassen rows');
 ok(/Kriterium erreicht/.test(d.body.textContent),'criterion chip (app) '+d.querySelector('#sheet .hn').textContent);
 const inp=d.querySelector('#sheet tr[data-sid=s2] input[data-f=correct]');inp.value='17';inp.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(50);
 ok(calls.some(c=>c.startsWith('paper:')&&c.includes('"p_correct":17')),'paper rpc');
+{ const i2=d.querySelector('#sheet tr[data-sid=s2] input[data-f=correct]');i2.value='41';i2.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(80);
+  const t=d.querySelector('#toast').textContent;
+  ok(/A6 geschafft → weiter mit A7/.test(t)&&/Kontrolle M4 bestanden/.test(t),'Papiereingabe: automatischer Satzwechsel gemeldet: '+t);
+  ok(d.querySelector('#sheet tr[data-sid=s2] .set').textContent==='A7','Zeile zeigt neuen Satz (vom Server)');
+  i2.value='';i2.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(50); }
 ok(d.querySelector('#figs').textContent.includes('1 / 2'),'header counts '+d.querySelector('#figs').textContent.slice(0,40));
 await go('klasse'); ok(d.querySelector('main table tbody tr')!=null,'klasse table');
 await go('schueler'); await sleep(100);

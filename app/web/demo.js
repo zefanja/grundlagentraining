@@ -66,14 +66,14 @@
     let set = pick(r, cfg.start), stage = 1, since = days[0], skill = clamp(normal(r, 0.68, 0.08), 0.45, 0.85), accN = 0;
     const done = [], sprints = [], last = { papier: [], app: [] };
     const reset = (d) => { last.papier = []; last.app = []; since = d; };
-    const track = set[0], lastId = S.IDS.filter(x => x[0] === track).slice(-1)[0];
+    const lastId = S.IDS[S.IDS.length - 1];   // nach A7 geht es wie in der App mit M1 weiter
     // Tipptest am ersten Tag
     sprints.push({ d: days[0], s: set, c: tr, e: 0, k: 'T', m: 'app', mode: 'tipp', ic: true, t: 5 });
 
     days.forEach((d, di) => {
       if (r() > 0.92) return;                            // krank / nicht da
       const fri = wday(d) === 5;
-      skill = clamp(skill + 0.07 * speed * (1.2 - skill) + normal(r, 0, 0.012), 0.2, 1.25);
+      skill = clamp(skill + 0.07 * speed * (1.3 - skill) + normal(r, 0, 0.012), 0.2, 1.25);
       let c, e;
       if (stage === 1) {
         accN++;
@@ -83,12 +83,11 @@
         c = Math.round(gP * clamp(skill + normal(r, 0, 0.07), 0.2, 1.35));
         e = Math.max(0, Math.round(normal(r, 2.2 * (1.05 - skill), 0.9)));
       }
-      sprints.push({ d, s: set, c, e, k: fri ? 'K' : 'T', m: 'papier', ic: true, t: 10 + (di % 3) });
-      last.papier.push({ c, e });
+      if (cfg.paper) { sprints.push({ d, s: set, c, e, k: fri ? 'K' : 'T', m: 'papier', ic: true, t: 10 + (di % 3) }); last.papier.push({ c, e }); }
 
-      // App-Unterrichtssprint Mo, Mi, Do
+      // App-Unterrichtssprint: mit Papier Mo, Mi, Do; ohne Papier an jedem Schultag
       let ca = null, ea = null;
-      if ([1, 3, 4].includes(wday(d)) && r() < 0.9) {
+      if ((!cfg.paper || [1, 3, 4].includes(wday(d))) && r() < 0.95) {
         ca = Math.round(gA * clamp((stage === 1 ? skill * 0.8 : skill) + normal(r, 0, 0.08), 0.2, 1.35));
         ea = Math.max(0, Math.round(normal(r, stage === 1 ? 3 - accN : 2 * (1.05 - skill), 1)));
         const sp = { d, s: set, c: ca, e: ea, k: 'T', m: 'app', ic: true, t: 20 + (di % 5) };
@@ -121,13 +120,13 @@
     const base = cfg.diag, f = 1 + speed * 0.22;
     const dA = { label: 'Eingangstest Form A', d: S.addDays(days[0], -3) }, dB = { label: 'Zwischentest Form B', d: days[Math.min(days.length - 1, 30)] };
     for (const k of ['add', 'sub', 'mul', 'div']) { const v = Math.round(clamp(normal(r, base[k], base[k] * 0.25), 3, 40)); dA[k] = v; dB[k] = Math.round(clamp(v * f + normal(r, 0, 1.5), 3, 45)); }
-    return { code, grp: pick(r, ['A', 'B', 'B', 'C']), write_rate: wr, tap_rate: tr, set_id: set, stage, since: since > t ? t : since, done, diag: [dA, dB], sprints };
+    return { code, grp: pick(r, ['A', 'B', 'B', 'C']), write_rate: cfg.paper ? wr : 0, tap_rate: tr, set_id: set, stage, since: since > t ? t : since, done, diag: cfg.paper ? [dA, dB] : [], sprints };
   }
 
   const CLASSES = [
-    { name: 'Demo 5a', n: 24, seed: 501, start: ['A3', 'A4', 'A4', 'A5', 'A6'], diag: { add: 17, sub: 13, mul: 9, div: 7 },
+    { name: 'Demo 5a', n: 24, seed: 501, paper: false, start: ['A3', 'A4', 'A4', 'A5', 'A6'], diag: { add: 17, sub: 13, mul: 9, div: 7 },
       schedule: [{ dow: 1, start: '07:50', min: 15 }, { dow: 3, start: '07:50', min: 15 }, { dow: 4, start: '09:45', min: 15 }] },
-    { name: 'Demo 6b', n: 22, seed: 602, start: ['M1', 'M2', 'M2', 'M3', 'M4'], diag: { add: 22, sub: 18, mul: 12, div: 9 },
+    { name: 'Demo 6b', n: 22, seed: 602, paper: true, start: ['M1', 'M2', 'M2', 'M3', 'M4'], diag: { add: 22, sub: 18, mul: 12, div: 9 },
       schedule: [{ dow: 1, start: '08:40', min: 15 }, { dow: 3, start: '10:35', min: 15 }, { dow: 4, start: '08:40', min: 15 }] }
   ];
 
@@ -135,7 +134,7 @@
     const days = schoolDays(weeks || 8);
     return CLASSES.map(cfg => {
       const r = rng(cfg.seed + S.dnum(S.today()));
-      return { name: cfg.name, schedule: cfg.schedule, students: codes(r, cfg.n).map(c => simulateStudent(r, cfg, days, c)) };
+      return { name: cfg.name, schedule: cfg.schedule, paper: cfg.paper, students: codes(r, cfg.n).map(c => simulateStudent(r, cfg, days, c)) };
     });
   }
 
