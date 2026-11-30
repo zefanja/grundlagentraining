@@ -15,6 +15,7 @@ Selbst gehostete Web-App für das Grundaufgaben-Training (1+1, 1·1) in Klasse 5
 | `web/lehrer.html`, `web/schueler.html` | die beiden Apps |
 | `web/shared.js` | gemeinsame Logik: Sätze A1–M7, Mischung 50/30/20, Ziele |
 | `web/import.js` | Klassenliste (.xlsx/.csv) im Browser lesen, zufällige Kürzel |
+| `web/demo.js` | erfundene Demodaten (zwei Klassen) zum Vorführen |
 | `web/vendor/` | supabase-js und qrcode-generator (MIT), lokal mitgeliefert |
 | `web/config.example.js` | Vorlage für die Zugangsdaten |
 | `scripts/build-pages.mjs` | baut die Seite für GitHub Pages, erzeugt `config.js` aus Secrets |
@@ -56,9 +57,15 @@ SUPABASE_URL=https://xyz.supabase.co SUPABASE_ANON_KEY=... node scripts/build-pa
 
 Unter *Verwalten → Aus Klassenliste importieren* eine Excel-Datei (.xlsx) oder CSV mit einer Kopfzeile „Name“ und „Vorname“ (optional „lfd. Nr.“) wählen.
 
+- Gibt es eine Spalte „lfd. Nr.“, werden nur Zeilen mit einer Nummer übernommen. Zusatzangaben unter der Liste (Klasse:, Weiblich:, Gesamt:, Klassenlehrer: …) werden ignoriert.
 - Die Datei wird **nur im Browser** gelesen. Jedes Kind bekommt ein **zufälliges Kürzel** (z. B. `KX47`); an Supabase geht nur das Kürzel, kein Name.
 - Danach erzeugt die App die PINs und bietet die **Zuordnungsliste** (Nr., Name, Vorname, Kürzel) zum Drucken/als PDF und als CSV an. Diese Liste lokal bei deinen Unterlagen aufbewahren; nach dem Neuladen der Seite sind die Namen weg.
 - Aus Namen abgeleitete Kürzel (z. B. „MUELAN“) sind bewusst nicht vorgesehen: Sie wären in der Klasse sofort zuzuordnen und damit personenbezogene Daten in der Cloud.
+
+## Auswertung und Demo
+
+- **Auswertung** (eigener Reiter): Kennzahlen der Klasse, Entwicklung von Papier und App im Verhältnis zum persönlichen Ziel (Median pro Woche, mit Tabellenansicht), abgeschlossene Sätze pro Woche, Eingangstest und letzter Test je Rechenart sowie alle Klassen im Vergleich.
+- **Demodaten** (unter *Verwalten → Demo zum Vorführen*): lädt zwei erfundene Klassen (Demo 5a mit Plus/Minus, Demo 6b mit Einmaleins) mit 8 Wochen Verlauf, gut zum Zeigen in der Fachschaft. Demo-Klassen sind in der Auswahl mit „(Demo)“ markiert und werden mit „Demodaten entfernen“ samt allen Werten gelöscht; echte Klassen bleiben unberührt.
 
 ## Ablauf mit den Kindern
 
