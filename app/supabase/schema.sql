@@ -136,6 +136,8 @@ alter table public.classes add column if not exists window_until timestamptz;
 alter table public.classes add column if not exists schedule jsonb not null default '[]'::jsonb;  -- [{dow:1..7, start:'07:50', min:15}]
 alter table public.sprints add column if not exists in_class boolean not null default false;
 update public.sprints set in_class = true where medium = 'papier' and not in_class;
+-- Demo-Klassen (zum Vorführen) lassen sich mit einem Klick wieder entfernen
+alter table public.classes add column if not exists is_demo boolean not null default false;
 
 -- ---------------------------------------------------------------------
 -- Zeilenschutz (RLS): Lehrkräfte sehen nur eigene Klassen
@@ -369,6 +371,58 @@ begin
   return json_build_object('ok', true);
 end $$;
 
+-- Demodaten laden: eine Klasse mit Kindern, Sprints und Antworten, erzeugt in der Lehrer-App.
+-- Läuft als Funktion, weil Lehrkräfte Antworten (attempts) sonst nicht schreiben dürfen.
+create or replace function public.teacher_demo_load(p jsonb)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid(); s jsonb; r jsonb; cid uuid; sid uuid; spr bigint; n_s int := 0; n_r int := 0;
+begin
+  if uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  if jsonb_typeof(p->'students') <> 'array' or jsonb_array_length(p->'students') > 40 then
+    raise exception 'Demodaten ungültig' using errcode = '22023';
+  end if;
+  if (select count(*) from classes where teacher = uid and is_demo) >= 6 then
+    raise exception 'Zu viele Demo-Klassen. Erst „Demodaten entfernen“.' using errcode = '22023';
+  end if;
+  insert into classes(teacher, name, is_demo, schedule)
+  values (uid, left(coalesce(p->>'name', 'Demo'), 40), true, coalesce(p->'schedule', '[]'::jsonb)) returning id into cid;
+  for s in select * from jsonb_array_elements(p->'students') loop
+    insert into students(class_id, code, grp, write_rate, tap_rate, set_id, stage, since, done, diag, has_pin)
+    values (cid, left(s->>'code', 12), coalesce(s->>'grp', 'B'), coalesce((s->>'write_rate')::int, 0), coalesce((s->>'tap_rate')::int, 0),
+            s->>'set_id', coalesce((s->>'stage')::int, 1), (s->>'since')::date, coalesce(s->'done', '[]'), coalesce(s->'diag', '[]'), false)
+    returning id into sid;
+    n_s := n_s + 1;
+    for r in select * from jsonb_array_elements(coalesce(s->'sprints', '[]'::jsonb)) limit 600 loop
+      insert into sprints(student_id, d, set_id, correct, errors, kind, medium, mode, in_class, created_at)
+      values (sid, (r->>'d')::date, r->>'s', least(greatest((r->>'c')::int, 0), 600), least(greatest((r->>'e')::int, 0), 300),
+              coalesce(r->>'k', 'T'), r->>'m', coalesce(r->>'mode', 'sprint'), coalesce((r->>'ic')::boolean, false),
+              ((r->>'d')::date + make_interval(hours => 8, mins => coalesce((r->>'t')::int, 0)))::timestamp at time zone 'Europe/Berlin')
+      returning id into spr;
+      n_r := n_r + 1;
+      if jsonb_typeof(r->'a') = 'array' then
+        insert into attempts(sprint_id, student_id, fact, set_id, given, ok, ms, created_at)
+        select spr, sid, left(x->>'f', 16), left(x->>'s', 4), (x->>'g')::int, (x->>'ok')::boolean,
+               least(greatest((x->>'ms')::int, 0), 600000),
+               ((r->>'d')::date + make_interval(hours => 8, mins => coalesce((r->>'t')::int, 0)))::timestamp at time zone 'Europe/Berlin'
+          from (select * from jsonb_array_elements(r->'a') limit 200) t(x);
+      end if;
+    end loop;
+  end loop;
+  return json_build_object('class', cid, 'students', n_s, 'sprints', n_r);
+end $$;
+
+-- Alle eigenen Demo-Klassen mit Kindern, Sprints und Antworten löschen
+create or replace function public.teacher_demo_clear()
+returns json language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if auth.uid() is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  delete from classes where teacher = auth.uid() and is_demo;
+  get diagnostics n = row_count;
+  return json_build_object('deleted', n);
+end $$;
+
 -- Papierwert eintragen (null + null = löschen)
 create or replace function public.teacher_paper(
   p_student uuid, p_d date, p_kind text, p_set text, p_correct int, p_errors int)
@@ -422,11 +476,15 @@ revoke all on function public.teacher_paper(uuid,date,text,text,int,int) from pu
 revoke all on function public.teacher_fact_stats(uuid,uuid,int) from public, anon;
 revoke all on function public.teacher_open_window(uuid,int) from public, anon;
 revoke all on function public.teacher_close_window(uuid) from public, anon;
+revoke all on function public.teacher_demo_load(jsonb) from public, anon;
+revoke all on function public.teacher_demo_clear() from public, anon;
 grant execute on function public.teacher_new_pin(uuid) to authenticated;
 grant execute on function public.teacher_paper(uuid,date,text,text,int,int) to authenticated;
 grant execute on function public.teacher_fact_stats(uuid,uuid,int) to authenticated;
 grant execute on function public.teacher_open_window(uuid,int) to authenticated;
 grant execute on function public.teacher_close_window(uuid) to authenticated;
+grant execute on function public.teacher_demo_load(jsonb) to authenticated;
+grant execute on function public.teacher_demo_clear() to authenticated;
 
 -- Anonyme Nutzer brauchen keinen Tabellenzugriff
 revoke all on public.classes, public.students, public.student_secrets, public.sessions, public.sprints, public.attempts, public.app_secret, public.login_failures from anon;

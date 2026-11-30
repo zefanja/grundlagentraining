@@ -98,7 +98,13 @@
       for (const r of rows.slice(h + 1)) {
         const name = (r[iN] || '').trim(), vorname = (r[iV] || '').trim();
         if (!name && !vorname) continue;
-        people.push({ nr: iNr >= 0 ? (r[iNr] || '').trim() : String(people.length + 1), name, vorname });
+        // Gibt es eine Spalte „lfd. Nr.“, zählen nur Zeilen mit einer Nummer darin. So bleiben
+        // Zusatzangaben unter der Liste (Klasse:, Gesamt:, Klassenlehrer: …) draußen.
+        if (iNr >= 0) {
+          const nr = String(r[iNr] || '').trim().replace(/\.0+$/, '').replace(/\.$/, '');
+          if (!/^\d{1,3}$/.test(nr)) continue;
+          people.push({ nr: String(+nr), name, vorname });
+        } else people.push({ nr: String(people.length + 1), name, vorname });
       }
       return people;
     }

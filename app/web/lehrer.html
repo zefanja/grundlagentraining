@@ -11,7 +11,7 @@
    COLOUR white ground, deep teal band, coral for what needs action, violet for app values
    TYPE system UI (no external fonts: data protection), tabular figures
    LAYOUT teal band with title, class and five figures; tabs; content full width. Phone: stacked */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1716);--ink:light-dark(#12201f,#e6efed);--muted:light-dark(#5b6b69,#9fb2af);--line:light-dark(#dfe7e5,#24322f);--soft:light-dark(#eef6f5,#15211f);--teal:light-dark(#0f6e6e,#1b8a86);--coral:light-dark(#d9452f,#ff7a63);--coral-soft:light-dark(#fde9e5,#3a1f1a);--ok:light-dark(#0f6e6e,#5fd0c6);--ok-soft:light-dark(#e3f3f1,#163330);--app:light-dark(#6a4fb3,#a68cf0);--panel:light-dark(#f7faf9,#121d1c)}
+:root{color-scheme:light dark;--c-paper:light-dark(#00897b,#00a596);--c-app:light-dark(#6a4fb3,#9a82ea);--bg:light-dark(#ffffff,#0e1716);--ink:light-dark(#12201f,#e6efed);--muted:light-dark(#5b6b69,#9fb2af);--line:light-dark(#dfe7e5,#24322f);--soft:light-dark(#eef6f5,#15211f);--teal:light-dark(#0f6e6e,#1b8a86);--coral:light-dark(#d9452f,#ff7a63);--coral-soft:light-dark(#fde9e5,#3a1f1a);--ok:light-dark(#0f6e6e,#5fd0c6);--ok-soft:light-dark(#e3f3f1,#163330);--app:light-dark(#6a4fb3,#a68cf0);--panel:light-dark(#f7faf9,#121d1c)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
@@ -85,6 +85,22 @@ svg text{font:13px system-ui,sans-serif;fill:var(--muted);paint-order:stroke;str
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:30;opacity:0;transition:opacity .2s;pointer-events:none}
 #toast.show{opacity:1}
 #print{display:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px;margin-bottom:20px}
+.tile{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel)}
+.tile .n{font-size:30px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.tile .l{font-size:13px;color:var(--muted)}
+.chart{position:relative;height:260px}
+.chart.short{height:200px}
+.chart svg{display:block;width:100%;height:100%;overflow:visible}
+.chart svg text{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin:0 0 6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.legend i.dot{width:9px;height:9px;border-radius:50%}
+.legend i.ring{width:9px;height:9px;border-radius:50%;background:transparent!important;border:2px solid var(--c-paper)}
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);display:none;max-width:260px}
+#tip b{font-variant-numeric:tabular-nums}
+details.tbl{margin-top:8px}details.tbl summary{cursor:pointer;color:var(--muted);font-size:13px}
+tr.cur td{background:var(--soft)}
 #win{position:fixed;inset:0;background:var(--teal);color:#fff;z-index:40;display:flex;align-items:center;justify-content:center;padding:16px}
 #win[hidden]{display:none}
 #win .wbox{text-align:center}
@@ -120,6 +136,7 @@ svg text{font:13px system-ui,sans-serif;fill:var(--muted);paint-order:stroke;str
   <a href="#klasse" data-v="klasse">Klasse</a>
   <a href="#schueler" data-v="schueler">Schüler</a>
   <a href="#fakten" data-v="fakten">Fakten</a>
+  <a href="#auswertung" data-v="auswertung">Auswertung</a>
   <a href="#verwalten" data-v="verwalten">Verwalten</a>
   <span id="status"></span>
 </div></nav>
@@ -134,11 +151,13 @@ svg text{font:13px system-ui,sans-serif;fill:var(--muted);paint-order:stroke;str
   <div class="bar" style="justify-content:center;margin-top:20px"><button id="w-plus">+5 Minuten</button><button class="pri" id="w-close">Beenden</button></div>
 </div></div>
 <div id="print"></div>
+<div id="tip" role="tooltip"></div>
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script src="shared.js"></script>
 <script src="import.js"></script>
+<script src="demo.js"></script>
 <script>
 {
 const C = window.SPRINT_CONFIG || {};
@@ -228,8 +247,8 @@ const cls = () => classes.find(c => c.id === ui.cls) || null;
 const stuById = id => students.find(s => s.id === id);
 const rowsOf = sid => sprints.filter(r => r.student_id === sid);
 function dueChecks(s) { const out = []; (s.done || []).forEach(x => { const n = (x.checks || []).length; if (n < CHECKS.length) { const dd = addDays(x.d, CHECKS[n]); if (dd <= today()) out.push({ set: x.set, d: dd }); } }); return out; }
-function status(s) {
-  const rows = rowsOf(s.id).filter(r => r.mode === 'sprint');
+function status(s, src) {
+  const rows = (Array.isArray(src) ? src.filter(r => r.student_id === s.id) : rowsOf(s.id)).filter(r => r.mode === 'sprint');
   const counted = rows.filter(r => r.medium === 'papier' || r.in_class);
   const cur = counted.filter(r => r.set_id === s.set_id && r.d >= s.since);
   const gP = S.goalPaper(s), gA = S.goalApp(s);
@@ -259,7 +278,7 @@ async function advanceSet(s) { const done = (s.done || []).concat([{ set: s.set_
 /* ---------- Kopf ---------- */
 function renderHeader() {
   const sel = $('#f-cls');
-  sel.innerHTML = classes.length ? classes.map(c => `<option value="${esc(c.id)}"${c.id === ui.cls ? ' selected' : ''}>${esc(c.name)}</option>`).join('') : '<option>keine Klasse</option>';
+  sel.innerHTML = classes.length ? classes.map(c => `<option value="${esc(c.id)}"${c.id === ui.cls ? ' selected' : ''}>${esc(c.name)}${c.is_demo ? ' (Demo)' : ''}</option>`).join('') : '<option>keine Klasse</option>';
   let f = [];
   if (cls()) {
     const st = students.map(status);
@@ -368,7 +387,9 @@ function viewVerwalten() {
   <div><h2>Klassen</h2>${clsRows ? `<table><thead><tr><th>Name</th><th></th></tr></thead><tbody>${clsRows}</tbody></table>` : '<p class="muted">Noch keine Klasse.</p>'}
     <div class="bar" style="margin-top:12px"><input type="text" id="n-cls" placeholder="z. B. 6b" aria-label="Neue Klasse"><button class="pri" data-act="addcls">Klasse anlegen</button></div></div>
   <div><h2>Datenschutz</h2><p class="note">Nur Kürzel oder Nummern eintragen, keine Namen. Die Zuordnung Kürzel → Name bleibt im Notenbuch. Beim Import einer Klassenliste werden die Namen nur in diesem Browser gelesen; gespeichert werden zufällige Kürzel. PINs werden nur verschlüsselt gespeichert und sind nach dem Neuladen nicht mehr sichtbar: Zugangskarten deshalb direkt nach dem Erzeugen drucken.</p>
-    <div class="bar"><button data-act="csv">Klasse als CSV</button></div></div></div>
+    <div class="bar"><button data-act="csv">Klasse als CSV</button></div>
+    <h2 style="margin-top:24px">Demo zum Vorführen</h2><p class="note">Lädt zwei erfundene Klassen (Demo 5a mit Plus/Minus, Demo 6b mit Einmaleins) mit 8 Wochen Verlauf: Papier- und App-Sprints, Satzwechsel, Kontrollen, Eingangstests und Faktenanalyse. Ideal, um die App in der Fachschaft zu zeigen. Demo-Klassen sind markiert und lassen sich vollständig wieder entfernen.</p>
+    <div class="bar"><button class="pri" data-act="demo-load">Demodaten laden (2 Klassen)</button>${classes.some(k => k.is_demo) ? '<button class="warn" data-act="demo-clear">Demodaten entfernen</button>' : ''}</div></div></div>
   ${c ? `<h2 style="margin-top:32px">Kinder in ${esc(c.name)}</h2>
   <div class="panel" style="margin:12px 0 20px"><h3>Automatische Freigabe (Stundenplan)</h3>
     <p class="muted small">In diesen Zeiten zählen App-Sprints der Klasse automatisch als Unterrichtssprint, ohne dass du freigeben musst. Deutsche Zeit, nach Ende noch 3 Minuten Nachlauf.</p>
@@ -441,6 +462,161 @@ function drawChart() {
   svg.innerHTML = h;
 }
 
+/* ---------- Auswertung ---------- */
+const weekOf = d => addDays(d, 1 - (new Date(dnum(d) * 864e5).getUTCDay() || 7));   // Montag der Woche
+const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+const pct = v => v == null ? '–' : Math.round(v * 100) + ' %';
+const AW_WEEKS = 8;
+let vergleich = null;   // Kennzahlen aller Klassen (für den Vergleich)
+
+// Pro Woche: Median über die Kinder (jedes Kind zählt einmal) von „richtige Aufgaben ÷ persönliches Ziel“
+function classStats(studs, rows) {
+  const t = today(), start = weekOf(addDays(t, -7 * (AW_WEEKS - 1)));
+  const W = Array.from({ length: AW_WEEKS }, (_, i) => addDays(start, 7 * i));
+  const byId = new Map(studs.map(s => [s.id, s])), per = {};
+  rows.forEach(r => {
+    if (r.mode !== 'sprint' || (r.medium === 'app' && !r.in_class) || r.d < start) return;
+    const s = byId.get(r.student_id); if (!s) return;
+    const g = r.medium === 'app' ? S.goalApp(s) : S.goalPaper(s); if (!g) return;
+    const k = weekOf(r.d) + '|' + r.medium + '|' + s.id; (per[k] = per[k] || []).push(r.correct / g);
+  });
+  const ser = { papier: W.map(() => []), app: W.map(() => []) };
+  Object.entries(per).forEach(([k, v]) => { const [wk, m] = k.split('|'); const i = W.indexOf(wk); if (i >= 0) ser[m][i].push(median(v)); });
+  const done = W.map(wk => studs.reduce((a, s) => a + (s.done || []).filter(x => weekOf(x.d) === wk).length, 0));
+  const st = studs.map(s => status(s, rows));
+  const recent = studs.map(s => { const v = rows.filter(r => r.student_id === s.id && r.medium === 'papier' && r.mode === 'sprint' && dnum(t) - dnum(r.d) < 14).map(r => r.correct / S.goalPaper(s)); return v.length ? median(v) : null; }).filter(v => v != null);
+  return {
+    W, done, n: studs.length,
+    papier: ser.papier.map(a => ({ v: median(a), n: a.length })), app: ser.app.map(a => ({ v: median(a), n: a.length })),
+    doneTotal: studs.reduce((a, s) => a + (s.done || []).length, 0),
+    recentPaper: median(recent), atGoal: recent.filter(v => v >= 1).length, recentN: recent.length,
+    stall: st.filter(x => x.stall).length, met: st.filter(x => x.met || x.acc).length
+  };
+}
+function diagStats() {
+  const ops = [['add', 'Plus'], ['sub', 'Minus'], ['mul', 'Mal'], ['div', 'Geteilt']];
+  const with2 = students.filter(s => (s.diag || []).length >= 2);
+  if (!with2.length) return null;
+  const first = with2.map(s => s.diag[0]), last = with2.map(s => s.diag[s.diag.length - 1]);
+  return { n: with2.length, la: first[0].label, lb: last[0].label, rows: ops.map(([k, l]) => ({ label: l, a: median(first.map(d => d[k]).filter(v => v != null)), b: median(last.map(d => d[k]).filter(v => v != null)) })).filter(r => r.a != null && r.b != null) };
+}
+function viewAuswertung() {
+  if (!students.length) return '<div class="empty">Noch keine Kinder in dieser Klasse. Unter „Verwalten“ kannst du Demodaten laden.</div>';
+  const cs = classStats(students, sprints), dg = diagStats();
+  ui.aw = { cs, dg };
+  const tile = (n, l) => `<div class="tile"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
+  const wkRows = cs.W.map((w, i) => `<tr><td>${esc(fmt(w))}</td><td class="num">${pct(cs.papier[i].v)}</td><td class="num">${cs.papier[i].n}</td><td class="num">${pct(cs.app[i].v)}</td><td class="num">${cs.app[i].n}</td><td class="num">${cs.done[i]}</td></tr>`).join('');
+  return `<div id="aw">
+  <div class="tiles">${tile(cs.n, 'Kinder')}${tile(cs.doneTotal, 'Sätze abgeschlossen')}${tile(pct(cs.recentPaper), 'Papier: Median vom Ziel (14 Tage)')}${tile(cs.atGoal + ' / ' + cs.recentN, 'Kinder auf Zielniveau (Papier)')}${tile(cs.stall, 'Stillstand ≥ 14 Tage')}</div>
+  <div class="grid2">
+    <div class="panel"><h3>Entwicklung der Klasse</h3><p class="muted small">Richtige Aufgaben im Verhältnis zum persönlichen Ziel, Median pro Woche. 100 % = Ziel erreicht. App: nur Unterrichtssprints.</p>
+      <div class="legend"><span><i style="background:var(--c-paper)"></i>Papier</span><span><i style="background:var(--c-app)"></i>App</span></div>
+      <div class="chart" id="ch-trend"></div>
+      <details class="tbl"><summary>Als Tabelle</summary><div class="scroll"><table><thead><tr><th>Woche ab</th><th class="num">Papier</th><th class="num">Kinder</th><th class="num">App</th><th class="num">Kinder</th><th class="num">Sätze fertig</th></tr></thead><tbody>${wkRows}</tbody></table></div></details></div>
+    <div class="panel"><h3>Abgeschlossene Sätze pro Woche</h3><p class="muted small">Wie viele Sätze die Kinder der Klasse in der Woche abgeschlossen haben (Kriterium erreicht, weiter zum nächsten Satz).</p>
+      <div class="chart" id="ch-done"></div></div>
+  </div>
+  <div class="grid2" style="margin-top:20px">
+    <div class="panel"><h3>Eingangstest und letzter Test</h3>${dg ? `<p class="muted small">Median der Klasse in richtigen Aufgaben pro Minute, ${dg.n} Kinder mit zwei Tests.</p>
+      <div class="legend"><span><i class="ring"></i>${esc(dg.la)}</span><span><i class="dot" style="background:var(--c-paper)"></i>${esc(dg.lb)}</span></div>
+      <div class="chart short" id="ch-diag"></div>` : '<p class="muted small">Noch keine Kinder mit zwei Testergebnissen (unter „Schüler“ eintragen).</p>'}</div>
+    <div class="panel"><h3>Alle Klassen im Vergleich</h3><div id="cmp"><p class="muted small">Lädt…</p></div></div>
+  </div></div>`;
+}
+function drawAuswertung() {
+  const a = ui.aw; if (!a || !$('#aw')) return;
+  const lbl = a.cs.W.map(w => (+w.slice(8, 10)) + '.' + (+w.slice(5, 7)) + '.');
+  lineChart($('#ch-trend'), lbl, [{ name: 'Papier', col: 'var(--c-paper)', vals: a.cs.papier }, { name: 'App', col: 'var(--c-app)', vals: a.cs.app }], 'Woche ab ');
+  barChart($('#ch-done'), lbl, a.cs.done, 'Woche ab ', v => v + (v === 1 ? ' Satz' : ' Sätze'));
+  if (a.dg) dumbbell($('#ch-diag'), a.dg);
+}
+function tipAt(e, html) { const t = $('#tip'); if (!t) return; t.innerHTML = html; t.style.display = 'block'; const w = t.offsetWidth, h = t.offsetHeight; let x = e.clientX + 14, y = e.clientY - h - 10; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y < 8) y = e.clientY + 16; t.style.left = x + 'px'; t.style.top = y + 'px'; }
+function tipOff() { const t = $('#tip'); if (t) t.style.display = 'none'; }
+function lineChart(el, labels, series, pre) {
+  if (!el) return; const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
+  const m = { l: 44, r: 14, t: 12, b: 26 }, n = labels.length;
+  const vals = series.flatMap(sr => sr.vals.map(v => v.v)).filter(v => v != null);
+  const top = Math.max(1.2, ...vals) * 1.05, step = top > 1.6 ? 0.5 : 0.25;
+  const X = i => m.l + (n < 2 ? 0 : i * (W - m.l - m.r) / (n - 1)), Y = v => H - m.b - v / top * (H - m.t - m.b);
+  let h = '';
+  for (let v = 0; v <= top + 1e-9; v += step) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${Math.round(v * 100)} %</text>`;
+  h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(1)}" y2="${Y(1)}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="5 4" opacity=".55"/><text x="${W - m.r}" y="${Y(1) - 6}" text-anchor="end">Ziel</text>`;
+  const every = W < 420 ? 2 : 1;
+  labels.forEach((l, i) => { if ((n - 1 - i) % every === 0) h += `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${esc(l)}</text>`; });
+  const ends = [];
+  series.forEach(sr => {
+    let d = '', pen = false;
+    sr.vals.forEach((v, i) => { if (v.v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v.v).toFixed(1); pen = true; });
+    h += `<path d="${d}" fill="none" stroke="${sr.col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    sr.vals.forEach((v, i) => { if (v.v != null) h += `<circle cx="${X(i)}" cy="${Y(v.v)}" r="4" fill="${sr.col}" stroke="var(--panel)" stroke-width="2"/>`; });
+    let li = -1; sr.vals.forEach((v, i) => { if (v.v != null) li = i; });
+    if (li >= 0) ends.push({ x: X(li), y: Y(sr.vals[li].v), t: sr.name + ' ' + pct(sr.vals[li].v) });
+  });
+  // Endbeschriftungen: obere über, untere unter die Linie; mindestens 15 px Abstand
+  ends.sort((a, b) => a.y - b.y).forEach((e, i, arr) => { e.ly = i === 0 ? e.y - 10 : Math.max(e.y + 18, arr[i - 1].ly + 15); });
+  ends.forEach(e => { h += `<text x="${e.x - 8}" y="${e.ly}" text-anchor="end" style="fill:var(--ink);font-weight:600;paint-order:stroke;stroke:var(--panel);stroke-width:4px">${esc(e.t)}</text>`; });
+  h += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="var(--muted)" stroke-width="1" visibility="hidden"/><rect x="${m.l - 10}" y="0" width="${W - m.l - m.r + 20}" height="${H}" fill="transparent" class="hit"/>`;
+  el.innerHTML = `<svg role="img" aria-label="Liniendiagramm: ${esc(series.map(s => s.name).join(' und '))} pro Woche im Verhältnis zum Ziel">${h}</svg>`;
+  const svg = el.firstChild, xh = svg.querySelector('.xh'), hit = svg.querySelector('.hit');
+  const move = e => { const r = svg.getBoundingClientRect(), x = e.clientX - r.left; const i = Math.max(0, Math.min(n - 1, Math.round((x - m.l) / ((W - m.l - m.r) / Math.max(1, n - 1))))); xh.setAttribute('x1', X(i)); xh.setAttribute('x2', X(i)); xh.setAttribute('visibility', 'visible');
+    tipAt(e, `<div class="muted">${esc(pre + labels[i])}</div>` + series.map(sr => `<div><b>${pct(sr.vals[i].v)}</b> ${esc(sr.name)} <span class="muted">(${sr.vals[i].n} Kinder)</span></div>`).join('')); };
+  hit.addEventListener('pointermove', move); hit.addEventListener('pointerleave', () => { xh.setAttribute('visibility', 'hidden'); tipOff(); });
+}
+function barChart(el, labels, vals, pre, fmtV) {
+  if (!el) return; const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
+  const m = { l: 34, r: 8, t: 14, b: 26 }, n = labels.length, top = Math.max(4, ...vals);
+  const step = [1, 2, 5, 10, 20, 50].find(v => top / v <= 5) || 50, slot = (W - m.l - m.r) / n, bw = Math.max(6, Math.min(36, slot * 0.6));
+  const Y = v => H - m.b - v / (Math.ceil(top / step) * step) * (H - m.t - m.b);
+  let h = '';
+  for (let v = 0; v <= Math.ceil(top / step) * step; v += step) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  const every = W < 420 ? 2 : 1;
+  vals.forEach((v, i) => {
+    const x = m.l + slot * i + (slot - bw) / 2, y = Y(v), hh = H - m.b - y, r = Math.min(4, bw / 2, hh);
+    if (v > 0) h += `<path d="M${x} ${H - m.b}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + bw - r}Q${x + bw} ${y} ${x + bw} ${y + r}V${H - m.b}Z" fill="var(--c-paper)"/>`;
+    h += `<rect x="${m.l + slot * i}" y="${m.t}" width="${slot}" height="${H - m.t - m.b}" fill="transparent" data-i="${i}" class="hit"/>`;
+    if ((n - 1 - i) % every === 0) h += `<text x="${m.l + slot * i + slot / 2}" y="${H - 6}" text-anchor="middle">${esc(labels[i])}</text>`;
+  });
+  const mx = vals.indexOf(Math.max(...vals)); if (vals[mx] > 0) h += `<text x="${m.l + slot * mx + slot / 2}" y="${Y(vals[mx]) - 5}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${vals[mx]}</text>`;
+  el.innerHTML = `<svg role="img" aria-label="Säulendiagramm: abgeschlossene Sätze pro Woche">${h}</svg>`;
+  el.querySelectorAll('.hit').forEach(b => { b.addEventListener('pointermove', e => tipAt(e, `<div class="muted">${esc(pre + labels[+b.dataset.i])}</div><div><b>${esc(fmtV(vals[+b.dataset.i]))}</b></div>`)); b.addEventListener('pointerleave', tipOff); });
+}
+function dumbbell(el, dg) {
+  if (!el) return; const W = el.clientWidth, H = el.clientHeight; if (!W || !H) return;
+  const m = { l: 70, r: 40, t: 8, b: 24 }, rows = dg.rows, top = Math.max(10, ...rows.flatMap(r => [r.a, r.b])) * 1.1;
+  const step = [5, 10, 20].find(v => top / v <= 6) || 20, X = v => m.l + v / top * (W - m.l - m.r), rh = (H - m.t - m.b) / rows.length;
+  let h = '';
+  for (let v = 0; v <= top; v += step) h += `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--line)"/><text x="${X(v)}" y="${H - 6}" text-anchor="middle">${v}</text>`;
+  rows.forEach((r, i) => {
+    const y = m.t + rh * i + rh / 2;
+    h += `<text x="${m.l - 10}" y="${y + 4}" text-anchor="end" style="fill:var(--ink)">${esc(r.label)}</text><line x1="${X(r.a)}" x2="${X(r.b)}" y1="${y}" y2="${y}" stroke="var(--c-paper)" stroke-width="2" opacity=".5"/>`;
+    h += `<circle cx="${X(r.a)}" cy="${y}" r="5" fill="var(--panel)" stroke="var(--c-paper)" stroke-width="2"/><circle cx="${X(r.b)}" cy="${y}" r="5.5" fill="var(--c-paper)" stroke="var(--panel)" stroke-width="2"/>`;
+    h += `<text x="${X(Math.max(r.a, r.b)) + 10}" y="${y + 4}" style="fill:var(--ink)">${String(r.b).replace('.', ',')}</text>`;
+    h += `<rect x="0" y="${y - rh / 2}" width="${W}" height="${rh}" fill="transparent" class="hit" data-i="${i}"/>`;
+  });
+  el.innerHTML = `<svg role="img" aria-label="Eingangstest und letzter Test je Rechenart">${h}</svg>`;
+  el.querySelectorAll('.hit').forEach(b => { const r = rows[+b.dataset.i]; b.addEventListener('pointermove', e => tipAt(e, `<div class="muted">${esc(r.label)}</div><div><b>${String(r.a).replace('.', ',')}</b> ${esc(dg.la)}</div><div><b>${String(r.b).replace('.', ',')}</b> ${esc(dg.lb)}</div>`)); b.addEventListener('pointerleave', tipOff); });
+}
+function sparkW(vals) {
+  const v = vals.map(x => x.v), ok = v.filter(x => x != null); if (ok.length < 2) return '<span class="muted small">–</span>';
+  const W = 110, H = 28, top = Math.max(1.2, ...ok), X = i => 2 + i * (W - 4) / (v.length - 1), Y = x => H - 3 - x / top * (H - 6);
+  let d = '', pen = false; v.forEach((x, i) => { if (x == null) { pen = false; return; } d += (pen ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(x).toFixed(1); pen = true; });
+  return `<svg width="${W}" height="${H}" aria-hidden="true"><line x1="0" x2="${W}" y1="${Y(1)}" y2="${Y(1)}" stroke="var(--muted)" stroke-dasharray="3 3"/><path d="${d}" fill="none" stroke="var(--c-paper)" stroke-width="2"/></svg>`;
+}
+async function loadVergleich() {
+  const el = () => $('#cmp');
+  try {
+    if (!vergleich) {
+      const studs = classes.length ? await q(sb.from('students').select('*').in('class_id', classes.map(c => c.id)), 'Vergleich') : [];
+      const ids = studs.map(s => s.id);
+      const rows = ids.length ? await fetchAll(() => sb.from('sprints').select('student_id,d,set_id,correct,errors,kind,medium,mode,in_class,created_at').in('student_id', ids).gte('d', addDays(today(), -7 * AW_WEEKS - 7)).order('d').order('created_at')) : [];
+      vergleich = classes.map(c => { const st = studs.filter(s => s.class_id === c.id), set = new Set(st.map(s => s.id)); return { c, cs: st.length ? classStats(st, rows.filter(r => set.has(r.student_id))) : null }; });
+    }
+    if (!el()) return;
+    const rows = vergleich.filter(x => x.cs).map(({ c, cs }) => `<tr class="${c.id === ui.cls ? 'cur' : ''}"><td><b>${esc(c.name)}</b>${c.is_demo ? ' <span class="chip info">Demo</span>' : ''}</td><td class="num">${cs.n}</td><td class="num">${(cs.doneTotal / cs.n).toFixed(1).replace('.', ',')}</td><td class="num">${pct(cs.recentPaper)}</td><td class="num">${cs.stall}</td><td>${sparkW(cs.papier)}</td></tr>`).join('');
+    el().innerHTML = rows ? `<p class="muted small">Papier, letzte 14 Tage; Verlauf = Median vom Ziel pro Woche (gestrichelt = 100 %).</p><div class="scroll"><table><thead><tr><th>Klasse</th><th class="num">Kinder</th><th class="num">Sätze / Kind</th><th class="num">Vom Ziel</th><th class="num">Stillstand</th><th>Verlauf ${AW_WEEKS} Wochen</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted small">Keine Daten.</p>';
+  } catch (e) { if (el()) el().innerHTML = '<p class="muted small">Vergleich konnte nicht geladen werden.</p>'; }
+}
+
 /* ---------- Render ---------- */
 function render() {
   renderHeader();
@@ -450,10 +626,11 @@ function render() {
   else if (!cls()) main.innerHTML = emptyState();
   else if (ui.view === 'klasse') main.innerHTML = viewKlasse();
   else if (ui.view === 'fakten') { main.innerHTML = viewFakten(); loadFakten(); }
+  else if (ui.view === 'auswertung') { vergleich = null; main.innerHTML = viewAuswertung(); chartRO = new ResizeObserver(drawAuswertung); chartRO.observe($('#aw')); loadVergleich(); }
   else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) loadStudentFacts(s); }
   else main.innerHTML = viewErfassen();
 }
-function route() { const h = location.hash.slice(1); ui.view = ['erfassen', 'klasse', 'schueler', 'fakten', 'verwalten'].includes(h) ? h : 'erfassen'; render(); }
+function route() { const h = location.hash.slice(1); ui.view = ['erfassen', 'klasse', 'schueler', 'fakten', 'auswertung', 'verwalten'].includes(h) ? h : 'erfassen'; render(); }
 
 /* ---------- Ereignisse ---------- */
 function bind() {
@@ -583,6 +760,17 @@ function bind() {
         roster = imp.map(p => ({ ...p, id: (rows.find(r => r.code === p.code) || {}).id })); imp = null;
         await makePins(rows); render();
         toast(rows.length + ' Kinder angelegt. Jetzt Zuordnungsliste sichern und Karten drucken.');
+      }
+      else if (act === 'demo-load') {
+        if (!window.DemoData) return toast('demo.js wurde nicht geladen');
+        b.disabled = true; const demo = window.DemoData.build(8); let first = null;
+        for (const [i, k] of demo.entries()) { toast('Lade ' + k.name + ' (' + (i + 1) + '/' + demo.length + ') …'); const r = await q(sb.rpc('teacher_demo_load', { p: k }), 'Demodaten'); first = first || r.class; }
+        await loadClasses(); ui.cls = first || ui.cls; pins = {}; imp = null; roster = null; await loadClass();
+        toast('Demodaten geladen: ' + demo.map(k => k.name).join(' und ')); location.hash = 'auswertung'; route();
+      }
+      else if (act === 'demo-clear') {
+        if (!await ask('Alle Demo-Klassen mit ihren Kindern und Werten löschen? Deine echten Klassen bleiben unverändert.', 'Demo löschen')) return;
+        const r = await q(sb.rpc('teacher_demo_clear'), 'Demodaten'); await loadClasses(); pins = {}; await loadClass(); render(); toast((r && r.deleted || 0) + ' Demo-Klasse(n) entfernt');
       }
       else if (act === 'roster-print' && roster) printRoster();
       else if (act === 'roster-csv' && roster) csvRoster();

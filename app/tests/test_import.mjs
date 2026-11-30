@@ -49,7 +49,8 @@ ok(!!d.querySelector('#imp-file'), 'Import-Feld unter Verwalten');
 // 1) Excel-Datei wie die Klassentabelle (lfd.Nr. | Name | Vorname), mit Leerzeile
 await choose('klassenliste.xlsx', fs.readFileSync(FIX + 'klassenliste.xlsx'));
 const rows = [...d.querySelectorAll('#imptab tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent));
-ok(rows.length === 5, 'xlsx: 5 Kinder erkannt, Leerzeile übersprungen (' + rows.length + ')');
+ok(rows.length === 5, 'xlsx: 5 Kinder erkannt, Leerzeile und Zusatzangaben (Klasse:, Gesamt:, Klassenlehrer: …) ignoriert (' + rows.length + ')');
+ok(!rows.some((r) => /Klasse|Gesamt|Klassen|Eltern|Stand/.test(r.join(' '))), 'keine Fußzeilen in der Vorschau');
 ok(rows[0][1] === 'Müller' && rows[0][2] === 'Anna-Lena' && rows[4][1] === 'Nguyễn' && rows[4][2] === 'Thảo', 'xlsx: Umlaute und Sonderzeichen korrekt');
 ok(rows.map((r) => r[0]).join(',') === '1,2,3,4,5', 'xlsx: lfd. Nr. übernommen');
 const codes = rows.map((r) => r[3]);
