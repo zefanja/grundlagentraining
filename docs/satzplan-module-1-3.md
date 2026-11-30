@@ -1,0 +1,195 @@
+# Satzplan Erweiterung: Module G, R, T
+
+Entwurf für die drei Module nach den A- und M-Sätzen. Aufbau wie bisher: kleine Sätze mit ganzen Aufgabenfamilien, Sprints mit 50 % aktuellem Satz, 30 % den zwei Sätzen davor und 20 % älteren Sätzen, Reparatur und verteilte Wiederholung.
+
+| Modul | Inhalt | Setzt voraus | Wofür es gebraucht wird |
+|---|---|---|---|
+| **G** Große Zahlen | Stellenwert-Transfer der Grundaufgaben | A, M | Überschlag, schriftliche Verfahren, Größen, Dezimalzahlen |
+| **R** Division mit Rest | 47 : 6 = 7 R 5 | M | schriftliche Division, gemischte Zahlen, Teilbarkeit |
+| **T** Teiler und Vielfache | Teilbarkeit, Teilerpaare, Primzahlen, kgV, ggT | M, R | Kürzen, Erweitern, Hauptnenner (Bruchrechnung Kl. 6) |
+
+Die Reihenfolge G → R → T ist der Standard. R kann man vor G ziehen, wenn die Bruchrechnung bald ansteht.
+
+---
+
+## Was neu ist gegenüber A und M
+
+### 1. Satz-Einstufung statt Start bei Satz 1
+
+Leistungsstarke Kinder sollen bekannte Sätze nicht durchlaufen müssen. Zu Beginn jedes Moduls gibt es pro Satz einen **30-Sekunden-Einstufungssprint**. Erreicht ein Kind mindestens das Ziel bei mindestens 95 % Richtigen, wird der Satz übersprungen und kommt nur in die Wiederholung. Damit kann ein starkes Kind ein Modul in wenigen Tagen abschließen.
+
+### 2. Gedächtnis pro Basisfakt und Aufgabentyp (Modul G)
+
+In Modul G würfelt die App die Zahlen jedes Mal neu (47 + 8, 27 + 8, 87 + 8 …). FSRS pro Aufgabentext wäre hier zu kleinteilig. Gespeichert wird deshalb unter einem **Schlüssel aus Satz und Basisfakt**:
+
+```
+G3|7+8   ←  47 + 8, 27 + 8, 55 − 8, 15 − 7 …
+G2|3·7   ←  30 · 7, 7 · 30, 210 : 7
+```
+
+So bleiben es pro Satz 30 bis 45 Schlüssel, und die Kinder üben trotzdem den Transfer statt einzelner Aufgaben.
+
+**Fehlerdiagnose:** Die Basisaufgabe ist bekannt, also lässt sich jeder Fehler einordnen.
+- Die Ziffern des Basisfakts stimmen, die Stelle nicht (30 · 7 → 21 oder 2100): **Stellenwertfehler**. Er zählt beim G-Schlüssel.
+- Der Basisfakt ist falsch (30 · 7 → 240): **Faktenfehler**. Er zählt zusätzlich gegen den M-Fakt 3 · 7, der dann in der Wiederholung wieder öfter kommt.
+
+Die Faktenanalyse der Lehrkraft zeigt beide Fehlerarten getrennt an.
+
+### 3. Antwortformat pro Satz
+
+Jeder Satz legt sein Eingabeformat fest, siehe den Abschnitt [Eingabe und Buttons](#eingabe-und-buttons).
+
+| Format | Eingabe | Beispiel | Tipps pro Aufgabe (mit OK) |
+|---|---|---|---|
+| `zahl` | Zifferntastatur wie bisher | 30 · 7 = 210 | Ziffern + 1 |
+| `rest` | Ziffern, Taste **R**, Ziffern | 47 : 6 = 7 R 5 | ≈ 4 |
+| `janein` | zwei große Buttons | Ist 91 durch 7 teilbar? | 1 |
+
+### 4. Ziel aus den Tipps pro Aufgabe
+
+Bisher gilt: Tipptempo ÷ 4, bei rund 2,7 Tipps pro Aufgabe. Allgemein:
+
+```
+Ziel = Tipptempo ÷ (1,5 × durchschnittliche Tipps pro Aufgabe im Satz)
+```
+
+Für die A- und M-Sätze ergibt das wieder ÷ 4. Für G5 mit vierstelligen Antworten (1200) sind es etwa ÷ 7, für R-Sätze etwa ÷ 6. Für Ja/Nein-Sätze passt die Formel nicht, die bekommen eine eigene Zählweise (siehe unten).
+
+---
+
+## Modul G: Große Zahlen
+
+Die Grundidee für die Kinder: *„Du kennst die Aufgabe schon, nur die Stelle ist anders.“* Als Basis dienen nur Paare ab 2, also keine Aufgaben mit 0 und 1.
+
+| Satz | Name | Merksatz | Familie (Beispiel) | Basis | Schlüssel | Format |
+|---|---|---|---|---|---|---|
+| **G1** | Zehner plus und minus Zehner | Rechne mit Zehnern wie mit Einern. | 30 + 50, 50 + 30, 80 − 30, 80 − 50 · 70 + 80, 150 − 70 | A-Paare a, b ≥ 2 | `G1|a+b` (≈ 45) | zahl |
+| **G2** | Zehner mal Einer | Rechne 3 · 7, dann hänge die 0 an. | 30 · 7, 7 · 30, 210 : 7 = 30 | M-Paare 2–9; welcher Faktor ×10 ist, wird gewürfelt | `G2|a·b` (36) | zahl |
+| **G3** | Zehnerübergang mit Zweistelligen | Die Einer rechnen wie bei 7 + 8, der Zehner wächst um 1. | 47 + 8, 8 + 47, 55 − 8, 55 − 7 | A6/A7-Paare mit Übergang; Zehner 1–8 gewürfelt | `G3|a+b` (≈ 20) | zahl |
+| **G4** | Ergänzen auf 100 | Erst bis zum nächsten Zehner, dann bis 100. | 37 + ▢ = 100, 100 − 37, 100 − 63 | Zahlen 11–89 ohne Zehnerzahlen; Zehnerzahlen als Einstieg | `G4|Einer` + `G4|Zehner` (≈ 18) | zahl |
+| **G5** | Verdoppeln und Halbieren bis 200 | Zehner und Einer einzeln verdoppeln oder halbieren. | 2 · 37, 37 · 2, 74 : 2, 150 : 2 | 11–99 | `G5|Zehner,Einer` mit Übergang ja/nein (≈ 20) | zahl |
+| **G6** | Zehner mal Zehner, durch Zehner | Rechne 3 · 4, dann hänge beide Nullen an. | 30 · 40, 3 · 400, 1200 : 40, 1200 : 30, 210 : 30 | M-Paare 2–9 | `G6|a·b` (36) | zahl |
+| **G7** | Ergänzen auf 1000 | Wie auf 100, eine Stelle weiter. | 450 + ▢ = 1000, 1000 − 450, 1000 − 380 | Zehnerzahlen 110–890 | `G7|Zehner` (≈ 15) | zahl |
+
+**Hinweise**
+- **G2 vor G6**, weil die Division durch einen Zehner (210 : 30) am meisten Fehler bringt. Sie kommt erst, wenn 30 · 7 sicher sitzt.
+- **G3** ist der Satz, an dem schwache Kinder am längsten hängen. Wer in A6 oder A7 noch fällige Fakten hat, bekommt in G3 genau diese Basisfakten.
+- **Störaufgaben:** Wie bei M gibt es 4 von 60 Aufgaben aus dem anderen Bereich, damit die Kinder auf die Operation achten.
+- **Ausblick:** Ein späteres Modul D (Dezimalzahlen: 0,3 + 0,8 und 0,4 · 0,2) ist dieselbe Idee in die andere Richtung und nutzt dieselben Schlüssel.
+
+**Modellsätze für die Einführung** (Format wie in `material/build.py`)
+
+| Satz | Modell | Prüffragen |
+|---|---|---|
+| G1 | 70 plus 80: 7 plus 8 ist 15, also 150. | 60 + 70? 140 − 80? 90 + 50? |
+| G2 | 30 mal 7: 3 mal 7 ist 21, Null anhängen, 210. | 7 · 40? 240 : 8? 60 · 9? |
+| G3 | 47 plus 8: 7 plus 8 ist 15, aus 40 wird 50, also 55. | 36 + 7? 64 − 8? 28 + 6? |
+| G4 | 37 bis 100: bis 40 sind es 3, bis 100 noch 60, zusammen 63. | 100 − 58? 24 + ▢ = 100? |
+| G5 | Hälfte von 74: Hälfte von 70 ist 35, Hälfte von 4 ist 2, also 37. | 2 · 46? 96 : 2? 130 : 2? |
+| G6 | 1200 durch 40: 12 durch 4 ist 3, also 30. | 50 · 60? 2800 : 70? 240 : 30? |
+| G7 | 450 bis 1000: bis 500 sind es 50, bis 1000 noch 500, zusammen 550. | 1000 − 270? 630 + ▢ = 1000? |
+
+---
+
+## Modul R: Division mit Rest
+
+Die Grundidee für die Kinder: *„Welche Zahl in der Reihe liegt direkt darunter? Der Abstand ist der Rest.“*
+
+Dividend = Divisor · q + r mit q von 1 bis 9 und r von 0 bis Divisor − 1. Etwa 20 % der Aufgaben gehen ohne Rest auf (R 0), damit die Kinder nicht automatisch einen Rest erwarten. Gespeichert wird **pro Aufgabe**, denn die Menge ist endlich (gut 400 Aufgaben mit Rest).
+
+| Satz | Name | Merksatz | Beispiele | Umfang mit Rest |
+|---|---|---|---|---|
+| **R0** | Vielfaches darunter (Vorübung) | Suche in der Reihe die Zahl direkt darunter. | 47 in der 6er-Reihe → 42; 23 in der 4er-Reihe → 20 | Divisoren 2–9 |
+| **R1** | durch 2, 5, 10 | Gerade oder ungerade; Endziffer 0 oder 5. | 17 : 2 = 8 R 1 · 38 : 5 = 7 R 3 · 64 : 10 = 6 R 4 | 9 + 36 + 81, gezogen werden ≈ 40 |
+| **R2** | durch 9 und 3 | Zur 9er-Reihe: 10er-Reihe minus 1. | 50 : 9 = 5 R 5 · 26 : 3 = 8 R 2 | 72 + 18 |
+| **R3** | durch 4 und 6 | Zur 4er-Reihe: Doppeltes der 2er-Reihe. | 35 : 4 = 8 R 3 · 45 : 6 = 7 R 3 | 27 + 45 |
+| **R4** | durch 7 und 8 | Vom Quadrat aus: 7 · 7 = 49, 8 · 8 = 64. | 60 : 7 = 8 R 4 · 70 : 8 = 8 R 6 | 54 + 63 |
+
+**Format:** `rest` (Zifferntastatur mit Taste **R**). Bei R 0 genügt die Eingabe des Quotienten und OK. Die App fragt nicht nach einem Rest, wenn keiner da ist, denn das soll das Kind selbst merken. R0 hat das Format `zahl` und gibt nur das Vielfache ein.
+
+**Fehlerarten für die Analyse**
+- Rest ≥ Divisor (47 : 6 = 6 R 11): Das Kind hat das falsche Vielfache genommen. Die Reparatur geht zurück zu R0.
+- Quotient falsch, aber konsistent (Divisor · q + r stimmt nicht): Faktenfehler. Er zählt gegen den M-Fakt.
+
+**Ausblick:** Gemischte Zahlen (17/5 = 3 2/5) sind dieselbe Rechnung in Bruchschreibweise. Das gehört in das spätere Bruch-Modul.
+
+| Satz | Modell | Prüffragen |
+|---|---|---|
+| R0 | 47 in der 6er-Reihe: 42 ist 6 mal 7, 48 ist schon zu groß. Also 42. | 31 in der 4er-Reihe? 59 in der 8er-Reihe? |
+| R1 | 38 durch 5: 35 ist 5 mal 7, bis 38 sind es 3. 7 Rest 3. | 23 : 2? 49 : 5? 70 : 10? |
+| R2 | 50 durch 9: 45 ist 9 mal 5, bis 50 sind es 5. 5 Rest 5. | 30 : 9? 20 : 3? 81 : 9? |
+| R3 | 45 durch 6: 42 ist 6 mal 7, bis 45 sind es 3. 7 Rest 3. | 27 : 4? 50 : 6? 36 : 4? |
+| R4 | 60 durch 7: 56 ist 7 mal 8, bis 60 sind es 4. 8 Rest 4. | 50 : 8? 45 : 7? 64 : 8? |
+
+---
+
+## Modul T: Teiler und Vielfache
+
+Die Grundidee für die Kinder: *„Geht die Division ohne Rest auf?“* Das Modul verbindet R mit der Bruchrechnung.
+
+| Satz | Name | Merksatz | Aufgabe | Umfang | Format |
+|---|---|---|---|---|---|
+| **T1** | Teilbar durch 2, 4, 5, 10 | Schau auf die Endziffer, bei 4 auf die letzten zwei Ziffern. | Ist 374 durch 4 teilbar? | Zahlen bis 999, gewürfelt; Schlüssel `T1|Teiler|ja/nein` | janein |
+| **T2** | Teilbar durch 3, 6, 9 | Quersumme; bei 6: gerade und durch 3. | Ist 231 durch 3 teilbar? | Zahlen bis 999, gewürfelt | janein |
+| **T3** | Teilerpaare über das 1×1 hinaus | Halbiere einen Faktor und verdopple den anderen; teile in Zehner und Einer. | 84 = 7 · ▢ · 84 : 7 · 72 = 4 · ▢ | Faktor 3–9 mal Partner 11–33, Produkt ≤ 100 (≈ 60); ·2 steckt schon in G5 | zahl |
+| **T4** | Primzahlen bis 100 | Prüfe 2, 3, 5, 7. Sonst ist es eine Primzahl. | Ist 91 eine Primzahl? | 2–100 ohne gerade Zahlen > 2 und ohne Endziffer 5 (≈ 40) | janein |
+| **T5** | kgV (Hauptnenner) | Gehe die Reihe der größeren Zahl durch, bis die kleinere hineinpasst. | kgV(6, 8) | Paare aus 2–12 mit kgV ≤ 60 (≈ 40) | zahl |
+| **T6** | ggT (Kürzen) | Der größte Teiler, der in beiden steckt. | ggT(12, 18) | Paare ≤ 60 mit ggT ≥ 2 (≈ 40) | zahl |
+
+**Hinweise**
+- **T3** fängt die Teilerpaare ab, die im 1×1 fehlen (72 = 4 · 18, 96 = 6 · 16, 91 = 7 · 13). Paare im 1×1 sind schon über M abgedeckt.
+- **T4:** Gerade Zahlen und Zahlen mit Endziffer 5 sind bereits über T1 erledigt. Sonst würden die Kinder sie über die Endziffer schnell aussortieren, und der Satz hätte zu viele leichte Aufgaben. Typische Fallen kommen bewusst oft vor: 51, 57, 87, 91.
+- **Ja/Nein-Sätze** bekommen 50 % Ja- und 50 % Nein-Aufgaben. Falsche Antworten werden abgezogen (siehe unten). Nach einem Fehler zeigt die App bei der Reparatur den Grund (91 = 7 · 13, Quersumme von 231 ist 6).
+- **T5 und T6** sind die direkte Brücke zum Kürzen (12/18 → 2/3) und zum Hauptnenner. Das spätere Bruch-Modul baut darauf auf.
+
+| Satz | Modell | Prüffragen |
+|---|---|---|
+| T1 | 374 durch 4? Die letzten zwei Ziffern sind 74, 74 geht nicht durch 4. Nein. | 516 durch 4? 735 durch 5? 128 durch 2? |
+| T2 | 231 durch 3? Quersumme 2 + 3 + 1 = 6, 6 geht durch 3. Ja. | 452 durch 3? 621 durch 9? 114 durch 6? |
+| T3 | 84 durch 7: 70 durch 7 ist 10, 14 durch 7 ist 2, also 12. | 96 = 8 · ▢? 72 : 3? 75 : 5? |
+| T4 | 91: durch 7? 7 mal 13 ist 91. Keine Primzahl. | 51? 53? 87? |
+| T5 | kgV von 6 und 8: 8, 16, 24. 24 geht durch 6. Also 24. | kgV(4, 6)? kgV(9, 12)? |
+| T6 | ggT von 12 und 18: 6 steckt in beiden, größer geht nicht. Also 6. | ggT(16, 24)? ggT(15, 25)? |
+
+---
+
+## Eingabe und Buttons
+
+**Ja, Buttons sind sinnvoll, aber für die *Struktur* der Antwort, nicht für den *Inhalt*.**
+
+Lernwirksam ist das Abrufen aus dem Gedächtnis. Bei Mehrfachauswahl erkennt das Kind die richtige Zahl nur wieder. Das ist leichter, trainiert aber weniger und lässt Ausschlussstrategien zu: Bei 30 · 7 mit den Optionen 210, 240, 270 und 180 reicht schon „3 · 7 endet auf 1“. Deshalb diese Regel:
+
+| Fall | Lösung | Begründung |
+|---|---|---|
+| Die Antwort ist eine Zahl | **Zifferntastatur**, auch bei 3–4 Ziffern; das Ziel wird über die Tipps pro Aufgabe angepasst | Abruf statt Wiedererkennen |
+| Die Antwort ist von Natur aus binär oder kategorial (teilbar ja/nein, prim ja/nein, <, =, >) | **Große Buttons** | Es gibt keinen anderen sinnvollen Abruf; Tippen von „ja“ wäre reiner Ballast |
+| Die Antwort hat Struktur (Rest, Bruch, gemischte Zahl, Vorzeichen, Komma) | **Strukturtasten auf der Zifferntastatur**: **R**, **/** (Bruchstrich), **,**, **−** | Der Aufwand bei Brüchen liegt nicht in den Ziffern, sondern im Layout |
+
+### Brüche ohne Mehrfachauswahl
+
+Beim Bruch ist nicht die Zahl der Ziffern das Problem: 3/4 sind nur 3 Tipps plus OK. Ungünstig ist die Bedienung, also zwei Felder antippen und Zähler und Nenner hin und her wechseln. Lösung:
+
+- **Taste „/“ auf der Tastatur.** Das Display baut den Bruch beim Tippen *gestapelt* auf: Zähler oben, nach „/“ springt der Cursor in den Nenner.
+- **Gemischte Zahlen:** Leertaste oder „ganz“-Taste, z. B. `3 ␣ 2 / 5`.
+- **Äquivalente Eingaben bewusst behandeln:** Bei „Kürze vollständig“ ist 4/6 falsch. Bei „Erweitere auf Zwölftel“ ist der Nenner schon vorgegeben, das Kind tippt nur den Zähler (Format `zahl` mit dem Bruch im Aufgabentext: 3/4 = ▢/12). Viele Bruchaufgaben lassen sich so formulieren, dass nur eine Zahl fehlt. Das ist meist die beste Lösung.
+
+### Zählweise für Ja/Nein-Sätze
+
+- Bei zwei Optionen liegt man beim Raten zur Hälfte richtig. Gezählt wird deshalb **richtig − falsch pro Minute**. Wer rät, kommt so im Mittel auf 0.
+- **Eigenes Ziel:** Ein Tipp pro Aufgabe macht die Tipptempo-Formel sinnlos. Stattdessen gibt es einen festen Richtwert (Vorschlag: 30 pro Minute in T1 und T2, 20 in T4, nach dem ersten Durchgang an den Klassendaten nachjustieren), und es gilt zusätzlich **mindestens 95 % richtig**.
+- **Papier:** J oder N einkreisen, gezählt wird genauso.
+
+### Wo Mehrfachauswahl doch passt
+
+Nur bei *Einführung und Diagnose*, nicht im Sprint: In der Reparatur nach einem Fehler kann die App 2–3 Optionen anbieten, deren Ablenker typische Fehler zeigen (21 / 210 / 2100). Das macht den Stellenwertfehler sichtbar. Danach muss das Kind die Aufgabe noch einmal frei eintippen.
+
+---
+
+## Umsetzung in `shared.js` (Skizze)
+
+- `SETS` bekommt pro Satz zusätzlich `modul`, `format` (`zahl` | `rest` | `janein`) und `key` (Funktion Aufgabe → Gedächtnisschlüssel; Standard ist der Aufgabentext).
+- `candidates`/`family` werden pro Modul zu **Generatoren**: `gen(sid, rnd) → {t, r, s, key}`. A, M, R und T4 bleiben endliche Listen; G, T1 und T2 würfeln.
+- `sprintItems` mischt wie bisher pro Modul (50/30/20 innerhalb des Moduls). Statt der 4 Plus/Minus-Aufgaben kommen **Erhaltungsaufgaben aus den abgeschlossenen Modulen** nach FSRS dazu.
+- `parseFact` wird für die neuen Formate erweitert (Rest, „teilbar?“, kgV/ggT).
+- `goalApp` rechnet mit den Tipps pro Aufgabe des Satzes; Ja/Nein-Sätze bekommen ihren festen Richtwert.
+- `material/build.py` erzeugt Satz- und Sprintblätter für G, R und T nach demselben Muster wie für A und M.
