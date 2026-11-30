@@ -44,7 +44,7 @@ SUPABASE_URL=https://xyz.supabase.co SUPABASE_ANON_KEY=... node scripts/build-pa
 ## Einrichtung mit eigenem Server (Docker/Portainer)
 
 1. **Supabase bereitstellen.** Entweder Supabase Cloud mit Region *Frankfurt (eu-central-1)* und Auftragsverarbeitungsvertrag, oder selbst gehostet nach der offiziellen Docker-Anleitung auf deinem Server. Für den Datenschutz ist die selbst gehostete Variante am einfachsten zu begründen, braucht aber mehr Ressourcen (mehrere Container).
-2. **Schema einspielen.** Im Supabase-Dashboard: *SQL Editor* → Inhalt von `supabase/schema.sql` einfügen → *Run*.
+2. **Schema einspielen.** Im Supabase-Dashboard: *SQL Editor* → Inhalt von `supabase/schema.sql` einfügen → *Run*. **Nach jedem Update der App** das Skript erneut ausführen: Es ergänzt neue Funktionen und Spalten, vorhandene Klassen und Daten bleiben erhalten. Meldet die Lehrer-App „Datenbankschema veraltet“, fehlt genau dieser Schritt.
 3. **Anmeldung absichern.** *Authentication → Sign In / Providers*: E-Mail aktiv lassen, **„Allow new users to sign up“ ausschalten**. Unter *Authentication → Users → Add user* jede Lehrkraft anlegen (Auto Confirm).
 4. **Konfiguration.** `web/config.example.js` nach `web/config.js` kopieren und *Project URL* und *anon public key* eintragen (*Project Settings → API*). Der anon-Key darf öffentlich sein; geschützt wird alles über die Regeln im Schema.
 5. **Content-Security-Policy.** In `nginx.conf` bei `connect-src` die Adresse deiner Supabase-Instanz eintragen.

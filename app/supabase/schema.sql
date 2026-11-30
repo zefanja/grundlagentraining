@@ -372,3 +372,6 @@ revoke all on public.student_secrets, public.sessions from authenticated;
 grant select, insert, update, delete on public.classes, public.students, public.sprints to authenticated;
 grant select, delete on public.attempts to authenticated;
 grant usage on all sequences in schema public to authenticated;
+
+-- Supabase-API (PostgREST) sofort über neue Funktionen und Spalten informieren
+notify pgrst, 'reload schema';
