@@ -27,7 +27,7 @@ class B { constructor(t) { this.t = t; this.f = []; this.op = 'select'; this.p =
 const blobs = []; let printed = 0;
 const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/lehrer.html#verwalten', pretendToBeVisual: true, beforeParse(w) {
   w.__fake = { auth: { getSession: async () => ({ data: { session: { user: { id: 't' } } } }), signOut: async () => {} }, from: (t) => new B(t),
-    rpc: (fn, a) => { sent.push(JSON.stringify({ rpc: fn, a })); return Promise.resolve({ data: fn === 'teacher_set_pin' ? { ok: true } : [], error: null }); } };
+    rpc: (fn, a) => { sent.push(JSON.stringify({ rpc: fn, a })); return Promise.resolve({ data: fn === 'teacher_new_pin' ? { pin: String(10000000 + id++) } : [], error: null }); } };
   w.DecompressionStream = globalThis.DecompressionStream; w.Response = globalThis.Response; w.TextDecoder = globalThis.TextDecoder;
   w.ResizeObserver = class { observe() {} disconnect() {} };
   w.print = () => printed++;
@@ -67,20 +67,20 @@ const wire = sent.join('\n');
 ok(names.every((n) => !wire.includes(n) && !wire.includes(JSON.stringify(n).slice(1, -1))), 'Keine Namen an Supabase gesendet');
 const ins = sent.map((x) => JSON.parse(x)).find((x) => x.op === 'insert');
 ok(ins && ins.p.length === 5 && ins.p.every((r) => Object.keys(r).sort().join() === 'class_id,code'), 'Insert enthält nur class_id und Kürzel');
-ok(sent.filter((x) => x.includes('teacher_set_pin')).length === 5, '5 PINs erzeugt');
+ok(sent.filter((x) => x.includes('teacher_new_pin')).length === 5, '5 PINs erzeugt');
 ok(d.querySelectorAll('#stutab tbody tr').length === 6, 'Kinder in der Tabelle');
 ok(/Zuordnungsliste jetzt sichern/.test(d.body.textContent), 'Hinweis: Zuordnungsliste sichern');
 
 click('[data-act=roster-print]'); await sleep(50);
 const pr = d.querySelector('#print .roster');
-ok(printed === 1 && pr && /Müller/.test(pr.textContent) && codes2.every((c) => pr.textContent.includes(c)) && /K7M3QX/.test(pr.textContent), 'Zuordnungsliste gedruckt (Namen, Kürzel, Klassencode)');
-ok(!/\d{4}/.test([...pr.querySelectorAll('td')].map((t) => t.textContent).join(' ')), 'Zuordnungsliste enthält keine PINs');
+ok(printed === 1 && pr && /Müller/.test(pr.textContent) && codes2.every((c) => pr.textContent.includes(c)) && /Klasse 6a/.test(pr.textContent), 'Zuordnungsliste gedruckt (Namen, Kürzel, Klasse)');
+ok(!/\d{4} \d{4}/.test([...pr.querySelectorAll('td')].map((t) => t.textContent).join(' ')), 'Zuordnungsliste enthält keine PINs');
 
 click('[data-act=roster-csv]'); await sleep(50);
 const csv = blobs.length ? await new Promise((r) => { const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blobs[0]); }) : '';
 const lines = csv.replace(/^\uFEFF/, '').split('\r\n');
 const bom = blobs.length ? new Uint8Array(await new Promise((r) => { const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsArrayBuffer(blobs[0]); })).slice(0, 3).join() : '';
-ok(bom === '239,187,191' && lines[0] === 'Nr.;Name;Vorname;Kürzel;Klasse;Klassencode', 'CSV mit BOM und Kopfzeile');
+ok(bom === '239,187,191' && lines[0] === 'Nr.;Name;Vorname;Kürzel;Klasse', 'CSV mit BOM und Kopfzeile');
 ok(lines.length === 6 && lines[1].startsWith('1;Müller;Anna-Lena;'), 'CSV-Zeilen: ' + lines[1]);
 ok(lines.some((l) => l.startsWith("4;'=Test;Böse;")), 'CSV: Formel-Injektion entschärft');
 

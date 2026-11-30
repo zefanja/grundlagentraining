@@ -2,8 +2,8 @@
 -- Sprint-Tracker Grundaufgaben · Supabase-Schema
 -- Einmal im SQL-Editor von Supabase ausführen (Cloud oder selbst gehostet).
 -- Lehrkräfte melden sich über Supabase Auth an (E-Mail + Passwort).
--- Schüler haben KEINE Auth-Konten: Login mit Klassencode + Kürzel + PIN,
--- danach ein zufälliges Sitzungs-Token. Schüler erreichen Daten nur über
+-- Schüler haben KEINE Auth-Konten: Login nur mit einer 8-stelligen PIN, die
+-- im ganzen Projekt eindeutig ist; danach ein zufälliges Sitzungs-Token. Schüler erreichen Daten nur über
 -- die Funktionen student_* (SECURITY DEFINER). Keine Klarnamen speichern.
 -- =====================================================================
 
@@ -65,6 +65,32 @@ create table if not exists public.student_secrets (
   locked_until timestamptz
 );
 
+-- PIN-Login ohne Klassencode: die PIN selbst findet das Kind. Gespeichert wird nur
+-- HMAC-SHA256(PIN, geheimer Schlüssel); der Schlüssel liegt in app_secret und ist
+-- nur für die SECURITY-DEFINER-Funktionen lesbar.
+alter table public.student_secrets add column if not exists pin_lookup text;
+alter table public.student_secrets alter column pin_hash drop not null;
+create unique index if not exists student_secrets_lookup on public.student_secrets(pin_lookup);
+
+create table if not exists public.app_secret (
+  id     int primary key default 1 check (id = 1),
+  pepper bytea not null default extensions.gen_random_bytes(32)
+);
+insert into public.app_secret(id) values (1) on conflict (id) do nothing;
+
+-- Fehlversuche pro Netzwerk-Anschluss (IP), für die Bremse beim PIN-Login
+create table if not exists public.login_failures (
+  ip text not null,
+  at timestamptz not null default now()
+);
+create index if not exists login_failures_ip_at on public.login_failures(ip, at);
+
+-- Alte 4-stellige PINs (Klassencode + Kürzel + PIN) gelten nicht mehr: neue PIN nötig
+update public.students set has_pin = false
+ where has_pin and id in (select student_id from public.student_secrets where pin_lookup is null);
+update public.students set has_pin = false
+ where has_pin and id not in (select student_id from public.student_secrets);
+
 create table if not exists public.sessions (
   token      text primary key default encode(extensions.gen_random_bytes(24), 'hex'),
   student_id uuid not null references public.students(id) on delete cascade,
@@ -120,6 +146,8 @@ alter table public.student_secrets enable row level security;
 alter table public.sessions        enable row level security;
 alter table public.sprints         enable row level security;
 alter table public.attempts        enable row level security;
+alter table public.app_secret      enable row level security;
+alter table public.login_failures  enable row level security;
 
 create or replace function public.owns_student(sid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -178,30 +206,48 @@ $$;
 -- ---------------------------------------------------------------------
 -- Schüler-Funktionen (anonym aufrufbar, geschützt durch PIN bzw. Token)
 -- ---------------------------------------------------------------------
-create or replace function public.student_login(p_join text, p_code text, p_pin text)
+-- Fester Name: alte Anmeldung mit Klassencode + Kürzel + PIN entfernen
+drop function if exists public.student_login(text,text,text);
+
+-- HMAC der PIN mit dem geheimen Schlüssel (nur intern)
+create or replace function public._pin_lookup(p_pin text) returns text
+language sql stable security definer set search_path = public, extensions as $$
+  select encode(hmac(convert_to(p_pin, 'UTF8'), (select pepper from app_secret where id = 1), 'sha256'), 'hex')
+$$;
+
+-- Netzwerk-Anschluss des Aufrufers (von der Supabase-API in request.headers gesetzt)
+create or replace function public._client_ip() returns text
+language plpgsql stable as $$
+declare h json;
+begin
+  begin h := nullif(current_setting('request.headers', true), '')::json; exception when others then h := null; end;
+  return coalesce(nullif(h->>'cf-connecting-ip', ''), nullif(h->>'x-real-ip', ''),
+                  nullif(trim(split_part(coalesce(h->>'x-forwarded-for', ''), ',', 1)), ''), 'unbekannt');
+end $$;
+
+-- Anmeldung nur mit PIN (8 Ziffern). Bremse gegen Raten:
+--   pro Anschluss höchstens 30 Fehlversuche in 10 Minuten und 200 an einem Tag,
+--   insgesamt höchstens 2000 Fehlversuche an einem Tag (danach Sperre bis die Zahl sinkt).
+create or replace function public.student_login_pin(p_pin text)
 returns json language plpgsql security definer set search_path = public, extensions as $$
 declare
-  sid uuid; sec record; tok text;
+  pin text := regexp_replace(coalesce(p_pin, ''), '[^0-9]', '', 'g');
+  v_ip text := _client_ip(); sid uuid; tok text;
 begin
-  select st.id into sid from students st join classes c on c.id = st.class_id
-   where c.join_code = upper(trim(p_join)) and lower(st.code) = lower(trim(p_code));
-  if sid is null then return json_build_object('error', 'login_failed'); end if;
-
-  select * into sec from student_secrets where student_id = sid for update;
-  if not found then return json_build_object('error', 'no_pin'); end if;
-  if sec.locked_until is not null and sec.locked_until > now() then
-    return json_build_object('error', 'locked', 'until', sec.locked_until);
+  if length(pin) <> 8 then return json_build_object('error', 'format'); end if;
+  delete from login_failures where at < now() - interval '1 day';
+  if (select count(*) from login_failures f where f.ip = v_ip and f.at > now() - interval '10 minutes') >= 30
+     or (select count(*) from login_failures f where f.ip = v_ip) >= 200
+     or (select count(*) from login_failures) >= 2000 then
+    return json_build_object('error', 'locked');
   end if;
 
-  if sec.pin_hash <> crypt(coalesce(p_pin, ''), sec.pin_hash) then
-    update student_secrets
-       set failed = sec.failed + 1,
-           locked_until = case when sec.failed + 1 >= 5 then now() + interval '15 minutes' else null end
-     where student_id = sid;
+  select student_id into sid from student_secrets where pin_lookup = _pin_lookup(pin);
+  if sid is null then
+    insert into login_failures(ip) values (v_ip);
     return json_build_object('error', 'login_failed');
   end if;
 
-  update student_secrets set failed = 0, locked_until = null where student_id = sid;
   delete from sessions where student_id = sid and expires_at <= now();
   insert into sessions(student_id) values (sid) returning token into tok;
   return json_build_object('token', tok);
@@ -273,16 +319,30 @@ $$;
 -- ---------------------------------------------------------------------
 -- Lehrkraft-Funktionen
 -- ---------------------------------------------------------------------
-create or replace function public.teacher_set_pin(p_student uuid, p_pin text)
+drop function if exists public.teacher_set_pin(uuid,text);
+-- Neue PIN erzeugen: 8 Ziffern, zufällig, im ganzen Projekt eindeutig. Die PIN wird nur
+-- dieses eine Mal zurückgegeben (für die Zugangskarte) und ist danach nicht mehr lesbar.
+create or replace function public.teacher_new_pin(p_student uuid)
 returns json language plpgsql security definer set search_path = public, extensions as $$
+declare pin text; b bytea; tries int := 0;
 begin
   if not owns_student(p_student) then raise exception 'not allowed' using errcode = '42501'; end if;
-  if p_pin !~ '^[0-9]{4,8}$' then raise exception 'PIN: 4 bis 8 Ziffern' using errcode = '22023'; end if;
-  insert into student_secrets(student_id, pin_hash) values (p_student, crypt(p_pin, gen_salt('bf', 8)))
-  on conflict (student_id) do update set pin_hash = excluded.pin_hash, failed = 0, locked_until = null;
+  loop
+    b := gen_random_bytes(4);
+    pin := lpad(((get_byte(b,0) * 16777216::bigint + get_byte(b,1) * 65536 + get_byte(b,2) * 256 + get_byte(b,3)) % 100000000)::text, 8, '0');
+    begin
+      insert into student_secrets(student_id, pin_lookup, pin_hash, failed, locked_until)
+      values (p_student, _pin_lookup(pin), null, 0, null)
+      on conflict (student_id) do update set pin_lookup = excluded.pin_lookup, pin_hash = null, failed = 0, locked_until = null;
+      exit;
+    exception when unique_violation then
+      tries := tries + 1;
+      if tries > 20 then raise exception 'Keine freie PIN gefunden'; end if;
+    end;
+  end loop;
   update students set has_pin = true where id = p_student;
   delete from sessions where student_id = p_student;   -- alte Geräte abmelden
-  return json_build_object('ok', true);
+  return json_build_object('pin', pin);
 end $$;
 
 -- Unterrichtssprint freigeben: App-Sprints der Klasse zählen für p_minutes Minuten
@@ -346,29 +406,31 @@ revoke all on function public.class_window_open(uuid, interval) from public, ano
 revoke all on function public.owns_student(uuid) from public, anon;
 grant execute on function public.owns_student(uuid) to authenticated;
 
-revoke all on function public.student_login(text,text,text) from public;
+revoke all on function public.student_login_pin(text) from public;
+revoke all on function public._pin_lookup(text) from public, anon, authenticated;
+revoke all on function public._client_ip() from public, anon, authenticated;
 revoke all on function public.student_state(text) from public;
 revoke all on function public.student_save(text,text,text,int,int,jsonb) from public;
 revoke all on function public.student_logout(text) from public;
-grant execute on function public.student_login(text,text,text) to anon, authenticated;
+grant execute on function public.student_login_pin(text) to anon, authenticated;
 grant execute on function public.student_state(text) to anon, authenticated;
 grant execute on function public.student_save(text,text,text,int,int,jsonb) to anon, authenticated;
 grant execute on function public.student_logout(text) to anon, authenticated;
 
-revoke all on function public.teacher_set_pin(uuid,text) from public, anon;
+revoke all on function public.teacher_new_pin(uuid) from public, anon;
 revoke all on function public.teacher_paper(uuid,date,text,text,int,int) from public, anon;
 revoke all on function public.teacher_fact_stats(uuid,uuid,int) from public, anon;
 revoke all on function public.teacher_open_window(uuid,int) from public, anon;
 revoke all on function public.teacher_close_window(uuid) from public, anon;
-grant execute on function public.teacher_set_pin(uuid,text) to authenticated;
+grant execute on function public.teacher_new_pin(uuid) to authenticated;
 grant execute on function public.teacher_paper(uuid,date,text,text,int,int) to authenticated;
 grant execute on function public.teacher_fact_stats(uuid,uuid,int) to authenticated;
 grant execute on function public.teacher_open_window(uuid,int) to authenticated;
 grant execute on function public.teacher_close_window(uuid) to authenticated;
 
 -- Anonyme Nutzer brauchen keinen Tabellenzugriff
-revoke all on public.classes, public.students, public.student_secrets, public.sessions, public.sprints, public.attempts from anon;
-revoke all on public.student_secrets, public.sessions from authenticated;
+revoke all on public.classes, public.students, public.student_secrets, public.sessions, public.sprints, public.attempts, public.app_secret, public.login_failures from anon;
+revoke all on public.student_secrets, public.sessions, public.app_secret, public.login_failures from authenticated;
 grant select, insert, update, delete on public.classes, public.students, public.sprints to authenticated;
 grant select, delete on public.attempts to authenticated;
 grant usage on all sequences in schema public to authenticated;

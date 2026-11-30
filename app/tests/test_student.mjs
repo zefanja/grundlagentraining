@@ -12,12 +12,13 @@ await db.exec(fs.readFileSync(P+'supabase/schema.sql','utf8'));
 const as = async (role, uid, sql, params=[]) => { await db.exec(`reset role; select set_config('request.jwt.claim.sub','${uid||''}',false); set role ${role};`); try { return (await db.query(sql, params)).rows; } finally { await db.exec('reset role'); } };
 const [cls]=await as('authenticated',T1,`insert into classes(name) values ('6b') returning *`);
 const [st]=await as('authenticated',T1,`insert into students(class_id,code,set_id,stage,write_rate) values ($1,'07','M5',2,90) returning *`,[cls.id]);
-await as('authenticated',T1,`select teacher_set_pin($1,'2468')`,[st.id]);
+const PIN=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st.id]))[0].j.pin;
+const WRONG=PIN==='13579246'?'24681357':'13579246';
 
 let html=fs.readFileSync(P+'web/schueler.html','utf8');
 html=html.replace('<script src="config.js"></script>','<script>window.SPRINT_CONFIG={supabaseUrl:"https://x.test",supabaseAnonKey:"k"}</script>')
          .replace('<script src="shared.js"></script>','<script>'+fs.readFileSync(P+'web/shared.js','utf8')+'</script>');
-const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#k='+cls.join_code+'&c=07',pretendToBeVisual:true,beforeParse(w){
+const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html',pretendToBeVisual:true,beforeParse(w){
   let clock=0; w.__clock=v=>clock=v; w.__adv=d=>clock+=d; w.performance.now=()=>clock;
   w.requestAnimationFrame=cb=>setTimeout(()=>cb(clock),5); w.cancelAnimationFrame=id=>clearTimeout(id);
   w.fetch=async(url,opts)=>{const fn=url.split('/rpc/')[1];const a=JSON.parse(opts.body);const keys=Object.keys(a);
@@ -30,10 +31,15 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const press=k=>{const b=d.querySelector(`.pad button[data-k="${k}"]`);if(!b)throw new Error('no key '+k+' in '+d.body.textContent.slice(0,80));b.dispatchEvent(new w.MouseEvent('pointerdown',{bubbles:true}))};
 const ok=(c,m)=>{console.log(c?'OK  ':'FAIL',m);if(!c)process.exitCode=1};
 await sleep(300);
-ok(d.body.textContent.includes('Kürzel')&&d.body.textContent.includes(cls.join_code),'login screen prefilled');
-for(const k of '2460') press(k); press('ok'); await sleep(400);
-ok(d.body.textContent.includes('nicht geklappt'),'wrong pin message');
-for(const k of '2468') press(k); press('ok'); await sleep(500);
+ok(d.body.textContent.includes('PIN von deiner Karte')&&!/Klassencode|Kürzel/.test(d.body.textContent),'Login-Seite: nur PIN');
+press('0'); ok(d.querySelector('#pin').textContent.startsWith('0'),'führende Null wird angenommen'); press('del');
+for(const k of '1234567') press(k); await sleep(100);
+ok(d.querySelector('#pin').textContent.startsWith('1234 567'),'PIN gruppiert angezeigt: '+d.querySelector('#pin').textContent);
+press('ok'); await sleep(100); ok(d.querySelector('#pin').textContent.startsWith('1234 567'),'7 Ziffern: kein Login-Versuch');
+for(let i=0;i<7;i++) press('del');
+for(const k of WRONG) press(k); await sleep(400);
+ok(d.body.textContent.includes('Diese PIN gibt es nicht'),'falsche PIN: Meldung (automatisch nach 8 Ziffern)');
+for(const k of PIN) press(k); await sleep(500);
 ok(d.body.textContent.includes('Hallo 07'),'home after login');
 ok(d.body.textContent.includes('Tipptest'),'tipptest prompt shown');
 // Tipptest
@@ -66,7 +72,7 @@ ok(errs.length===0,'no script errors '+errs.join('|'));
 
 // ---- Teil 2: QR-Link mit PIN, gemeinsames Gerät, Unterrichtssprint ----
 const win=(await as('authenticated',T1,`select teacher_open_window($1,12) j`,[cls.id]))[0].j;
-const dom2=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#k='+cls.join_code+'&c=07&p=2468&geraet=gemeinsam',pretendToBeVisual:true,beforeParse(w){
+const dom2=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#p='+PIN+'&geraet=gemeinsam',pretendToBeVisual:true,beforeParse(w){
   let clock=0; w.__clock=v=>clock=v; w.__adv=d=>clock+=d; w.performance.now=()=>clock;
   w.requestAnimationFrame=cb=>setTimeout(()=>cb(clock),5); w.cancelAnimationFrame=id=>clearTimeout(id);
   w.fetch=async(url,opts)=>{const fn=url.split('/rpc/')[1];const a=JSON.parse(opts.body);const keys=Object.keys(a);
@@ -89,6 +95,6 @@ ok(d2.body.textContent.includes('zählt als Unterrichtssprint'),'Ergebnis: zähl
 const ic=await db.query(`select in_class, correct from sprints where mode='sprint' and medium='app' order by id desc limit 1`);
 ok(ic.rows[0].in_class===true&&ic.rows[0].correct===4,'DB: in_class '+JSON.stringify(ic.rows[0]));
 d2.querySelector('#home').click(); await sleep(400);
-ok(d2.body.textContent.includes('PIN eintippen'),'nach Fertig abgemeldet (gemeinsames Gerät)');
+ok(d2.body.textContent.includes('PIN von deiner Karte'),'nach Fertig abgemeldet (gemeinsames Gerät)');
 ok(errs2.length===0,'keine Skriptfehler Teil 2 '+errs2.join('|'));
 process.exit();

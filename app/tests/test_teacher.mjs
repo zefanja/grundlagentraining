@@ -24,7 +24,7 @@ class B{constructor(t){this.t=t;this.f=[];this.op='select';this.p=null;this.one=
   if(this.op==='delete'){T[this.t]=tb.filter(r=>!m.includes(r));return m}
   return this.rng?m.slice(this.rng[0],this.rng[1]+1):m}
  then(res,rej){return Promise.resolve({data:this.exec(),error:null}).then(res,rej)}}
-const rpcs={teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return{ok:true}},teacher_set_pin:a=>{calls.push('pin:'+a.p_student);return{ok:true}},
+const rpcs={teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return{ok:true}},teacher_new_pin:a=>{calls.push('pin:'+a.p_student);return{pin:'0'+String(1000000+id++).slice(-7)}},
  teacher_fact_stats:a=>[{fact:'7 · 8',set_id:'M7',n:12,errors:4,median_ms:3800},{fact:'56 : 8',set_id:'M7',n:6,errors:1,median_ms:3100},{fact:'4 · 6',set_id:'M5',n:9,errors:0,median_ms:1200},{fact:'8 + 5',set_id:'A6',n:5,errors:1,median_ms:2400}]};
 const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/lehrer.html#erfassen',pretendToBeVisual:true,beforeParse(w){
  w.__fake={auth:{getSession:async()=>({data:{session:{user:{id:'t'}}}}),signOut:async()=>{}},from:t=>new B(t),rpc:(fn,a)=>Promise.resolve({data:rpcs[fn](a),error:null})};
@@ -52,15 +52,16 @@ ok(d.querySelector('.hm')!=null&&d.querySelector('#worst table')!=null,'heatmap 
 const cell=[...d.querySelectorAll('.hm td')].find(td=>td.textContent==='3,6');ok(!!cell,'7·8 family cell 3,6 s (weighted)');
 click('[data-act=op][data-o=A]');await sleep(100);ok(d.querySelector('.hm')!=null,'addition heatmap');
 await go('verwalten');
-ok(d.body.textContent.includes('K7M3QX'),'join code shown');
+ok(!d.querySelector('main').textContent.includes('K7M3QX'),'kein Klassencode mehr in der Oberfläche');
 d.querySelector('#n-stu').value='03\n04\n01';click('[data-act=addstu]');await sleep(100);
 ok(d.querySelectorAll('#stutab tbody tr').length===4,'students added (dupe skipped)');
 click('[data-act=pins-missing]');await sleep(150);
 ok(calls.filter(c=>c.startsWith('pin:')).length===3,'3 pins created');
-ok(d.querySelectorAll('.pinv').length>=4,'pins visible');
+ok(d.querySelectorAll('#stutab .pinv').length===3&&[...d.querySelectorAll('#stutab .pinv')].every(e=>/^\d{4} \d{4}$/.test(e.textContent)),'3 neue PINs sichtbar, gruppiert');
 click('[data-act=cards]');await sleep(50);
 ok(calls.includes('print')&&d.querySelector('#print .card svg')!=null,'cards with QR printed');
 ok(d.querySelector('#print').textContent.includes('#')===false,'url text ok');
+ok(/PIN:0\d{3} \d{4}/.test(d.querySelector('#print .card').textContent)&&!/Klassencode/.test(d.querySelector('#print').textContent),'Karte: PIN gruppiert, ohne Klassencode');
 const sel=d.querySelector('#stutab tr[data-sid=s2] select[data-f=set_id]');sel.value='A7';sel.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(50);
 ok(T.students.find(s=>s.id==='s2').set_id==='A7','student set updated');
 await go('erfassen');click('[data-act=set][data-sid=s1]');await sleep(100);

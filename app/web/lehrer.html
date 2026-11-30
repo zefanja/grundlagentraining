@@ -361,15 +361,15 @@ async function loadFakten() {
 }
 function viewVerwalten() {
   const c = cls();
-  const clsRows = classes.map(k => `<tr><td><input type="text" data-act="rencls" data-cid="${esc(k.id)}" value="${esc(k.name)}" aria-label="Klassenname"></td><td class="pinv">${esc(k.join_code)}</td><td><button class="sm warn" data-act="delcls" data-cid="${esc(k.id)}">Löschen</button></td></tr>`).join('');
+  const clsRows = classes.map(k => `<tr><td><input type="text" data-act="rencls" data-cid="${esc(k.id)}" value="${esc(k.name)}" aria-label="Klassenname"></td><td><button class="sm warn" data-act="delcls" data-cid="${esc(k.id)}">Löschen</button></td></tr>`).join('');
   const setOpts = v => S.IDS.map(id => `<option${id === v ? ' selected' : ''}>${id}</option>`).join('');
-  const stu = students.map(s => `<tr data-sid="${esc(s.id)}"><td><input type="text" data-f="code" value="${esc(s.code)}" style="width:6em" aria-label="Kürzel"></td><td><select data-f="grp" aria-label="Gruppe">${['A', 'B', 'C'].map(g => `<option${g === s.grp ? ' selected' : ''}>${g}</option>`).join('')}</select></td><td class="num"><input type="number" data-f="write_rate" value="${s.write_rate || ''}" aria-label="Schreibtempo"></td><td class="num"><input type="number" data-f="tap_rate" value="${s.tap_rate || ''}" aria-label="Tipptempo"></td><td class="num"><input type="number" data-f="goal_paper" value="${s.goal_paper || ''}" placeholder="${S.goalPaper(s)}" aria-label="Ziel Papier"></td><td class="num"><input type="number" data-f="goal_app" value="${s.goal_app || ''}" placeholder="${S.goalApp(s)}" aria-label="Ziel App"></td><td><select data-f="set_id" aria-label="Satz">${setOpts(s.set_id)}</select></td><td><select data-f="stage" aria-label="Stufe"><option value="1"${s.stage === 1 ? ' selected' : ''}>Akq.</option><option value="2"${s.stage === 2 ? ' selected' : ''}>Fl.</option></select></td><td>${pins[s.id] ? `<span class="pinv">${esc(pins[s.id])}</span>` : s.has_pin ? '<span class="muted small">gesetzt</span>' : '<span class="chip bad">keine</span>'} <button class="sm" data-act="pin">neu</button></td><td><button class="sm warn" data-act="delstu" aria-label="Kind entfernen">✕</button></td></tr>`).join('');
+  const stu = students.map(s => `<tr data-sid="${esc(s.id)}"><td><input type="text" data-f="code" value="${esc(s.code)}" style="width:6em" aria-label="Kürzel"></td><td><select data-f="grp" aria-label="Gruppe">${['A', 'B', 'C'].map(g => `<option${g === s.grp ? ' selected' : ''}>${g}</option>`).join('')}</select></td><td class="num"><input type="number" data-f="write_rate" value="${s.write_rate || ''}" aria-label="Schreibtempo"></td><td class="num"><input type="number" data-f="tap_rate" value="${s.tap_rate || ''}" aria-label="Tipptempo"></td><td class="num"><input type="number" data-f="goal_paper" value="${s.goal_paper || ''}" placeholder="${S.goalPaper(s)}" aria-label="Ziel Papier"></td><td class="num"><input type="number" data-f="goal_app" value="${s.goal_app || ''}" placeholder="${S.goalApp(s)}" aria-label="Ziel App"></td><td><select data-f="set_id" aria-label="Satz">${setOpts(s.set_id)}</select></td><td><select data-f="stage" aria-label="Stufe"><option value="1"${s.stage === 1 ? ' selected' : ''}>Akq.</option><option value="2"${s.stage === 2 ? ' selected' : ''}>Fl.</option></select></td><td>${pins[s.id] ? `<span class="pinv">${esc(fmtPin(pins[s.id]))}</span>` : s.has_pin ? '<span class="muted small">gesetzt</span>' : '<span class="chip bad">keine</span>'} <button class="sm" data-act="pin">neu</button></td><td><button class="sm warn" data-act="delstu" aria-label="Kind entfernen">✕</button></td></tr>`).join('');
   return `<div class="grid2">
-  <div><h2>Klassen</h2>${clsRows ? `<table><thead><tr><th>Name</th><th>Klassencode</th><th></th></tr></thead><tbody>${clsRows}</tbody></table>` : '<p class="muted">Noch keine Klasse.</p>'}
+  <div><h2>Klassen</h2>${clsRows ? `<table><thead><tr><th>Name</th><th></th></tr></thead><tbody>${clsRows}</tbody></table>` : '<p class="muted">Noch keine Klasse.</p>'}
     <div class="bar" style="margin-top:12px"><input type="text" id="n-cls" placeholder="z. B. 6b" aria-label="Neue Klasse"><button class="pri" data-act="addcls">Klasse anlegen</button></div></div>
   <div><h2>Datenschutz</h2><p class="note">Nur Kürzel oder Nummern eintragen, keine Namen. Die Zuordnung Kürzel → Name bleibt im Notenbuch. Beim Import einer Klassenliste werden die Namen nur in diesem Browser gelesen; gespeichert werden zufällige Kürzel. PINs werden nur verschlüsselt gespeichert und sind nach dem Neuladen nicht mehr sichtbar: Zugangskarten deshalb direkt nach dem Erzeugen drucken.</p>
     <div class="bar"><button data-act="csv">Klasse als CSV</button></div></div></div>
-  ${c ? `<h2 style="margin-top:32px">Kinder in ${esc(c.name)} <span class="muted small">· Klassencode ${esc(c.join_code)}</span></h2>
+  ${c ? `<h2 style="margin-top:32px">Kinder in ${esc(c.name)}</h2>
   <div class="panel" style="margin:12px 0 20px"><h3>Automatische Freigabe (Stundenplan)</h3>
     <p class="muted small">In diesen Zeiten zählen App-Sprints der Klasse automatisch als Unterrichtssprint, ohne dass du freigeben musst. Deutsche Zeit, nach Ende noch 3 Minuten Nachlauf.</p>
     ${(c.schedule || []).length ? `<table style="width:auto"><tbody>${(c.schedule || []).map((e, i) => `<tr><td>${esc(DOW[e.dow] || '?')}</td><td class="num">${esc(e.start)}</td><td class="num">${esc(e.min)} min</td><td><button class="sm warn" data-act="delsched" data-i="${i}" aria-label="Zeit entfernen">✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="small">Noch keine festen Zeiten.</p>'}
@@ -401,7 +401,7 @@ function rosterRows() { return roster.slice().sort((a, b) => (parseInt(a.nr, 10)
 function printRoster() {
   const c = cls();
   $('#print').innerHTML = `<div class="roster"><h1>Zuordnungsliste · Klasse ${esc(c.name)}</h1>
-    <p>Klassencode ${esc(c.join_code)} · erstellt am ${esc(fmt(today()))} · <b>Vertraulich, nur lokal aufbewahren.</b> Die App kennt nur die Kürzel.</p>
+    <p>Erstellt am ${esc(fmt(today()))} · <b>Vertraulich, nur lokal aufbewahren.</b> Die App kennt nur die Kürzel.</p>
     <table><thead><tr><th>Nr.</th><th>Name</th><th>Vorname</th><th>Kürzel</th></tr></thead><tbody>${rosterRows().map(p => `<tr><td>${esc(p.nr)}</td><td>${esc(p.name)}</td><td>${esc(p.vorname)}</td><td><b>${esc(p.code)}</b></td></tr>`).join('')}</tbody></table></div>`;
   window.print();
 }
@@ -409,7 +409,7 @@ function csvRoster() {
   const c = cls();
   // Formel-Injektion in Excel verhindern (=, +, -, @ am Anfang)
   const qv = v => { let x = String(v ?? ''); if (/^[=+\-@\t\r]/.test(x)) x = "'" + x; return /[;"\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
-  const out = ['Nr.;Name;Vorname;Kürzel;Klasse;Klassencode'].concat(rosterRows().map(p => [p.nr, p.name, p.vorname, p.code, c.name, c.join_code].map(qv).join(';')));
+  const out = ['Nr.;Name;Vorname;Kürzel;Klasse'].concat(rosterRows().map(p => [p.nr, p.name, p.vorname, p.code, c.name].map(qv).join(';')));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + out.join('\r\n')], { type: 'text/csv' }));
   a.download = 'zuordnung-' + c.name.replace(/[^\w-]+/g, '_') + '-' + today() + '.csv'; document.body.append(a); a.click(); a.remove();
 }
@@ -592,10 +592,11 @@ function bind() {
     } catch (err) { /* Status zeigt den Fehler */ }
   });
 }
-function randomPin() { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(a[0] % 10000).padStart(4, '0'); }
+// PINs (8 Ziffern, im ganzen Projekt eindeutig) erzeugt der Server; sie sind nur jetzt sichtbar
+const fmtPin = p => String(p || '').replace(/(\d{4})(?=\d)/, '$1 ');
 async function makePins(list) {
   let n = 0;
-  for (const s of list) { const pin = randomPin(); await q(sb.rpc('teacher_set_pin', { p_student: s.id, p_pin: pin }), 'PIN'); pins[s.id] = pin; s.has_pin = true; n++; }
+  for (const s of list) { const r = await q(sb.rpc('teacher_new_pin', { p_student: s.id }), 'PIN'); pins[s.id] = r.pin; s.has_pin = true; n++; }
   toast(n + ' PIN(s) erzeugt. Jetzt Zugangskarten drucken.');
 }
 function schuelerUrl() { return C.schuelerUrl || new URL('schueler.html', location.href).href.split('#')[0]; }
@@ -603,9 +604,9 @@ function printCards() {
   const c = cls(); const list = students.filter(s => pins[s.id]); if (!list.length) return toast('Erst PINs erzeugen');
   const base = schuelerUrl();
   const card = s => {
-    const url = base + '#k=' + encodeURIComponent(c.join_code) + '&c=' + encodeURIComponent(s.code) + '&p=' + encodeURIComponent(pins[s.id]);
+    const url = base + '#p=' + encodeURIComponent(pins[s.id]);
     let svg = ''; try { const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make(); svg = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (e) {}
-    return `<div class="card"><div><div style="font-size:9pt;color:#555">Sprint · Grundaufgaben</div><div style="font-size:14pt;font-weight:700;margin:2mm 0">Klasse ${esc(c.name)} · Kürzel ${esc(s.code)}</div><div>Klassencode: <b>${esc(c.join_code)}</b></div><div style="margin-top:2mm">PIN:</div><div class="pin">${esc(pins[s.id])}</div><div style="font-size:8pt;color:#555;margin-top:2mm">QR-Code scannen = sofort angemeldet. Karte wie einen Schlüssel behandeln.</div><div style="font-size:8pt;color:#555;word-break:break-all">${esc(base)}</div></div><div>${svg}</div></div>`;
+    return `<div class="card"><div><div style="font-size:9pt;color:#555">Sprint · Grundaufgaben</div><div style="font-size:14pt;font-weight:700;margin:2mm 0">Klasse ${esc(c.name)} · Kürzel ${esc(s.code)}</div><div style="margin-top:2mm">PIN:</div><div class="pin">${esc(fmtPin(pins[s.id]))}</div><div style="font-size:8pt;color:#555;margin-top:2mm">QR-Code scannen = sofort angemeldet. Karte wie einen Schlüssel behandeln.</div><div style="font-size:8pt;color:#555;word-break:break-all">${esc(base)}</div></div><div>${svg}</div></div>`;
   };
   $('#print').innerHTML = `<div class="cards">${list.map(card).join('')}</div>`;
   window.print();

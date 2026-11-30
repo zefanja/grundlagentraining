@@ -3,7 +3,7 @@
 Selbst gehostete Web-App für das Grundaufgaben-Training (1+1, 1·1) in Klasse 5–7.
 
 - **Lehrer-App** (`lehrer.html`): Klassen und Schüler anlegen, PINs erzeugen, Zugangskarten mit QR-Code drucken, Papierwerte eintragen, Fortschritt in Papier und App getrennt verfolgen, Faktenanalyse (welche Aufgaben sind in der Klasse langsam oder fehleranfällig).
-- **Schüler-App** (`schueler.html`): Login mit Klassencode, Kürzel und PIN; 1-Minuten-Sprint, Reparatur der Fehler, Üben ohne Zeit, Tipptest. Eigene Zifferntastatur, die Bildschirmtastatur des Handys öffnet sich nie.
+- **Schüler-App** (`schueler.html`): Login nur mit einer 8-stelligen PIN (oder QR-Code scannen); 1-Minuten-Sprint, Reparatur der Fehler, Üben ohne Zeit, Tipptest. Eigene Zifferntastatur, die Bildschirmtastatur des Handys öffnet sich nie.
 - **Backend:** Supabase (Postgres mit Zugriffsregeln). Keine externen Skripte, Schriften oder CDNs zur Laufzeit.
 
 ## Inhalt
@@ -62,7 +62,7 @@ Unter *Verwalten → Aus Klassenliste importieren* eine Excel-Datei (.xlsx) oder
 
 ## Ablauf mit den Kindern
 
-1. Zugangskarten austeilen. Der QR-Code enthält Klassencode, Kürzel und PIN: Scannen meldet das Kind sofort an (mit der Handykamera oder über „Zugangskarte scannen“ in der App). Auf eigenen Geräten bleibt die Anmeldung 180 Tage gespeichert. Die Karte deshalb wie einen Schlüssel behandeln.
+1. Zugangskarten austeilen. Jedes Kind hat eine eigene **8-stellige PIN**, die im ganzen Projekt nur einmal vorkommt; mehr muss es nicht eintippen. Der QR-Code enthält die PIN: Scannen meldet das Kind sofort an (mit der Handykamera oder über „Zugangskarte scannen“ in der App). Auf eigenen Geräten bleibt die Anmeldung 180 Tage gespeichert. Die Karte deshalb wie einen Schlüssel behandeln.
 2. Erster Start: **Tipptest** (30 Sekunden). Daraus berechnet die App das persönliche App-Ziel.
 3. Im Unterricht: **Unterrichtssprint freigeben** (siehe unten), die Kinder starten den Sprint (1 Minute) → Ergebnis → **Reparieren** (jede falsche Aufgabe dreimal: anschauen, abdecken, eintippen). Optional **Üben**: jede Aufgabe des Satzes zweimal richtig und schnell.
 4. Papier läuft weiter wie bisher: Kontrollsprint am Freitag auf Papier, Wert in der Lehrer-App unter „Papier erfassen“ eintragen.
@@ -95,9 +95,10 @@ Das Kriterium „zweimal in Folge über dem Ziel, höchstens 2 Fehler“ gilt al
 ## Datenschutz und Sicherheit
 
 - Nur **Kürzel** speichern, keine Namen. Die Zuordnung bleibt im Notenbuch.
-- Schüler haben keine Konten mit E-Mail. Die PIN wird nur als bcrypt-Hash gespeichert; Lehrkräfte können sie nicht lesen, nur neu setzen.
-- Nach **5 falschen PINs** ist das Kind 15 Minuten gesperrt. Eine neue PIN meldet das Kind auf allen Geräten ab.
-- Schüler erreichen die Datenbank nur über vier Funktionen (`student_login`, `student_state`, `student_save`, `student_logout`). Lehrkräfte sehen nur ihre eigenen Klassen (Row Level Security).
+- Schüler haben keine Konten mit E-Mail. Die PIN (8 Ziffern, vom Server zufällig erzeugt und eindeutig) wird nur als HMAC-SHA256 mit einem geheimen Schlüssel gespeichert, der nur für die Login-Funktionen lesbar ist. Lehrkräfte sehen die PIN nur direkt nach dem Erzeugen (für die Karte) und können sie danach nur neu setzen.
+- **Bremse gegen Raten:** Weil die PIN allein das Kind findet, zählt der Server Fehlversuche pro Netzwerk-Anschluss: höchstens 30 in 10 Minuten und 200 am Tag, dazu insgesamt 2000 am Tag (danach sind PIN-Anmeldungen gesperrt, bis die Zahl sinkt; das wäre ein Zeichen für einen Angriff). Bei 500 Kindern liegt die Trefferchance pro geratener PIN bei 1 zu 200.000. Achtung: Alle Geräte im Schul-WLAN teilen sich meist einen Anschluss. Vertippen sich viele Kinder gleichzeitig, kann das 10-Minuten-Limit greifen; die Grenzen stehen in `student_login_pin` und lassen sich anpassen.
+- Eine neue PIN meldet das Kind auf allen Geräten ab. Nach dem Update auf die 8-stelligen PINs gelten alte 4-stellige PINs nicht mehr: einmal „PINs für alle ohne PIN erzeugen“ und neue Karten drucken.
+- Schüler erreichen die Datenbank nur über vier Funktionen (`student_login_pin`, `student_state`, `student_save`, `student_logout`). Lehrkräfte sehen nur ihre eigenen Klassen (Row Level Security).
 - Eine gelöschte Klasse löscht alle zugehörigen Kinder, Sprints und Antworten.
 - Vor dem Einsatz mit Schulleitung und Datenschutzbeauftragter/m klären: Rechtsgrundlage für pseudonyme Leistungsdaten, Nutzung privater Handys, Elterninformation. Bei Supabase Cloud: AVV abschließen.
 
