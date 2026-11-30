@@ -90,7 +90,17 @@ Nach jedem zählenden Sprint (Papierwert oder App-Sprint im Unterrichtsfenster) 
 
 - Es zählen nur Sprints **nach** dem letzten Wechsel; Papier und App werden getrennt betrachtet, eines reicht.
 - **Kontrollen** 7, 14 und 28 Tage nach Satzende: Eine fällige Kontrolle gilt als bestanden, sobald ein zählender Sprint das Ziel erreicht (höchstens 2 Fehler). Höchstens eine pro Satz und Tag. Ist eine Kontrolle seit mehr als 7 Tagen fällig, zeigt die Lehrer-App „überfällig“.
-- Nach der 28-Tage-Kontrolle gilt der Satz als gefestigt. Er bleibt über die Mischung der Sprints (20 % ältere Sätze) im Training.
+- Nach der 28-Tage-Kontrolle gilt der Satz als gefestigt. Er bleibt über die Mischung der Sprints im Training, gesteuert durch FSRS (siehe unten).
+
+## Wiederholung pro Aufgabe (FSRS)
+
+Die App führt für jedes Kind und jede Aufgabe ein Gedächtnis nach **FSRS-4.5** (Free Spaced Repetition Scheduler, Standardparameter):
+
+- Nach jedem App-Sprint und jeder Übung bekommt jede beantwortete Aufgabe eine Bewertung: falsch (1), richtig aber langsamer als 1,2 × Zielzeit (2), richtig (3), richtig und schneller als 0,6 × Zielzeit (4). Zielzeit = 60 s ÷ App-Ziel. Pro Aufgabe zählt eine Wiederholung pro Tag.
+- Daraus berechnet FSRS, wie lange die Aufgabe hält (Stabilität) und wann sie wieder dran ist (bei 90 % Erinnerung, höchstens 365 Tage).
+- **Auswahl im Sprint:** 50 % aktueller Satz bleiben zufällig. Bei den Wiederholungsaufgaben (30 % die zwei Sätze davor, 20 % ältere) kommen zuerst die fälligen Aufgaben dran, die am stärksten vergessenen vorn; dann nie geübte, zuletzt sichere.
+- Unter *Schüler → Wiederholung (FSRS)* siehst du, wie viele Aufgaben im Gedächtnis sind, wie viele fällig sind und welche wackeln.
+- Grenzen: Die Standardparameter stammen aus Karteikarten-Daten von Erwachsenen; für Rechenfakten von Kindern sind sie ein Startwert. Papier-Sprints liefern keine Einzelantworten und fließen nicht ins Gedächtnis ein; die Papierblätter bleiben fest gemischt.
 - Von Hand eingreifen geht weiterhin unter „Schüler“ (Stufe/Satz wechseln, Kontrolle bestanden/nicht bestanden).
 
 ## Was zählt: Unterrichtssprint statt Üben zu Hause

@@ -93,8 +93,27 @@
     for (let tries = 0; tries < 200; tries++) { shuffle(items, rnd); if (items.every((x, i) => i === 0 || x.t !== items[i - 1].t)) break; }
     return items;
   }
-  // Wie auf den Sprintblättern: 50 % Satz, 30 % zwei Sätze davor, 20 % ältere, bei M zusätzlich 4 Plus/Minus pro 60
-  function sprintItems(sid, n, rnd) {
+  // FSRS (Free Spaced Repetition Scheduler): Wahrscheinlichkeit, dass ein Fakt nach t Tagen noch sitzt.
+  // Stabilität S = Tage, nach denen die Erinnerung auf 90 % gesunken ist (gleiche Formel wie im Schema).
+  const fsrsR = (t, S) => Math.pow(1 + 19 / 81 * Math.max(0, t) / Math.max(S, 0.01), -0.5);
+  // Gedächtnis aus student_state: [[Fakt, Stabilität, letzte Wiederholung, fällig], …] → Map
+  function memMap(rows) { const m = new Map(); (rows || []).forEach(r => m.set(r[0], { s: +r[1], last: r[2], due: r[3] })); return m; }
+  // Reihenfolge für die Wiederholung: fällige Fakten (niedrigste Erinnerung zuerst), dann nie geübte, dann sichere
+  function byMemory(pool, mem, rnd, day) {
+    const t = dnum(day || today()), due = [], fresh = [], safe = [];
+    pool.forEach(f => {
+      const c = mem.get(f.t);
+      if (!c) fresh.push(f);
+      else { const r = fsrsR(t - dnum(c.last), c.s); (c.due <= (day || today()) ? due : safe).push({ f, r }); }
+    });
+    due.sort((a, b) => a.r - b.r); safe.sort((a, b) => a.r - b.r);
+    return due.map(x => x.f).concat(shuffle(fresh, rnd), safe.map(x => x.f));
+  }
+  function takeRanked(list, k) { const out = []; for (let i = 0; out.length < k && list.length; i++) out.push(list[i % list.length]); return out; }
+
+  // Wie auf den Sprintblättern: 50 % Satz, 30 % zwei Sätze davor, 20 % ältere, bei M zusätzlich 4 Plus/Minus pro 60.
+  // Mit Gedächtnis (mem, aus FSRS) kommen bei den 30 % und 20 % zuerst die fälligen Fakten dran statt zufälliger.
+  function sprintItems(sid, n, rnd, mem) {
     n = n || 60;
     const i = IDS.indexOf(sid), tr = sid[0];
     const track = IDS.slice(0, Math.max(i, 0)).filter(x => x[0] === tr);
@@ -103,8 +122,12 @@
     const w = [[cur, 50], [prev, prev.length ? 30 : 0], [old, old.length ? 20 : 0]];
     const tot = w.reduce((s, x) => s + x[1], 0), m = n - scr;
     const counts = w.map(x => Math.round(m * x[1] / tot)); counts[0] += m - counts.reduce((s, x) => s + x, 0);
-    const pools = w.map((x, k) => [x[0], counts[k]]);
+    let pools = w.map((x, k) => [x[0], counts[k]]);
     if (scr) pools.push([IDS.filter(x => x[0] === 'A').flatMap(x => facts(x)), scr]);
+    if (mem && mem.size) {
+      // feste Auswahl für Wiederholungs-Töpfe, Mischen der Reihenfolge übernimmt drawSeq
+      pools = pools.map(([pool, k], i) => i === 0 || !pool.length || k <= 0 ? [pool, k] : [takeRanked(byMemory(pool, mem, rnd), k), k]);
+    }
     return drawSeq(pools, rnd);
   }
 
@@ -122,5 +145,5 @@
   const fmtDate = s => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][wday(s)] + ' ' + (+s.slice(8, 10)) + '.' + (+s.slice(5, 7)) + '.';
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  g.ST = { DOT, MINUS, SETS, IDS, setName, setHint, nextSet, PAIRS, family, facts, parseFact, shuffle, sprintItems, goalPaper, goalApp, today, dnum, addDays, wday, fmtDate, esc, pad };
+  g.ST = { DOT, MINUS, SETS, IDS, setName, setHint, nextSet, PAIRS, family, facts, parseFact, shuffle, sprintItems, fsrsR, memMap, byMemory, goalPaper, goalApp, today, dnum, addDays, wday, fmtDate, esc, pad };
 })(typeof window !== 'undefined' ? window : globalThis);

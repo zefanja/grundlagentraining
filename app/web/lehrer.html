@@ -348,6 +348,7 @@ function viewSchueler() {
   <div class="panel" style="margin-bottom:24px"><h3>Richtige Aufgaben pro Minute</h3><div>${P() ? '<span class="key"><i style="background:var(--teal)"></i>Papier</span>' : ''}<span class="key"><i style="background:var(--app)"></i>App${P() ? '' : ' (Unterrichtssprint)'}</span><span class="key">○ in der App geübt (zählt nicht)</span><span class="key">gestrichelt: ${P() ? 'Ziele' : 'Ziel'} · senkrecht: Satzwechsel</span></div><div class="fig"><svg id="chart" role="img" aria-label="Verlauf der Sprintwerte"></svg></div></div>
   <div class="grid2">
     <div><h3>Schwächste Aufgaben in der App (60 Tage)</h3><div id="stufacts" class="muted small">Lädt…</div>
+      <h3 style="margin-top:24px">Wiederholung (FSRS)</h3><div id="stumem" class="muted small">Lädt…</div>
       <h3 style="margin-top:24px">Abgeschlossene Sätze und Kontrollen</h3><p class="muted small">Stufen- und Satzwechsel passieren automatisch. Eine fällige Kontrolle (7, 14, 28 Tage) gilt als bestanden, sobald ein zählender Sprint das Ziel erreicht (höchstens 2 Fehler). Mit den Knöpfen kannst du von Hand eingreifen.</p>${done ? `<div class="scroll"><table><thead><tr><th>Satz</th><th>Abgeschlossen</th><th>Kontrollen</th><th>Nächste</th><th></th></tr></thead><tbody>${done}</tbody></table></div>` : '<p class="muted">Noch kein Satz abgeschlossen.</p>'}
       ${P() ? `<h3 style="margin-top:24px">Eingangs- und Halbjahrestest</h3>
       <div class="bar"><select id="d-label" aria-label="Test"><option>Eingang</option><option>Halbjahr</option><option>Schuljahresende</option></select><input type="date" id="d-date" value="${today()}" aria-label="Datum Test"></div>
@@ -356,6 +357,22 @@ function viewSchueler() {
     </div>
     <div><h3>Einträge</h3>${ent ? `<div class="scroll"><table><thead><tr><th>Datum</th><th>Art</th><th>Satz</th><th class="num">Richtig</th><th class="num">Fehler</th><th></th></tr></thead><tbody>${ent}</tbody></table></div>` : '<p class="muted">Noch keine Einträge.</p>'}</div>
   </div>`;
+}
+// Gedächtnis pro Fakt (FSRS): was sitzt, was ist fällig, was wackelt
+async function loadStudentMemory(s) {
+  const el = $('#stumem'); if (!el) return;
+  try {
+    const rows = await q(sb.from('fact_memory').select('fact,set_id,stability,last_review,due,reps,lapses').eq('student_id', s.id), 'Gedächtnis');
+    if (!$('#stumem') || ui.stu !== s.id) return;
+    el.className = '';
+    if (!rows.length) { el.innerHTML = '<p class="muted small">Noch keine App-Antworten. Das Gedächtnis füllt sich mit jedem App-Sprint.</p>'; return; }
+    const t = today(), list = rows.map(r => ({ ...r, r: S.fsrsR(dnum(t) - dnum(r.last_review), r.stability) })).sort((a, b) => a.r - b.r);
+    const due = list.filter(r => r.due <= t).length, weak = list.filter(r => r.r < 0.8).length, solid = list.filter(r => r.stability >= 21).length;
+    const when = d => d <= t ? (d === t ? 'heute' : 'seit ' + (dnum(t) - dnum(d)) + ' T.') : fmt(d);
+    el.innerHTML = `<p class="small">${list.length} Fakten im Gedächtnis · <b>${due}</b> heute fällig · ${weak} wackelig (Erinnerung unter 80 %) · ${solid} sicher (hält 3+ Wochen)</p>
+      <p class="muted small">Fällige Fakten kommen in den App-Sprints bei den Wiederholungsaufgaben (30 % + 20 %) zuerst dran.</p>
+      <div class="scroll"><table><thead><tr><th>Aufgabe</th><th>Satz</th><th class="num">Erinnerung</th><th class="num">hält etwa</th><th>fällig</th><th class="num">vergessen</th></tr></thead><tbody>${list.slice(0, 10).map(r => `<tr><td class="code">${esc(r.fact)}</td><td class="set">${esc(r.set_id)}</td><td class="num">${Math.round(r.r * 100)} %</td><td class="num">${r.stability < 1 ? '< 1' : Math.round(r.stability)} T.</td><td>${r.due <= t ? '<span class="chip info">' + esc(when(r.due)) + '</span>' : esc(when(r.due))}</td><td class="num">${r.lapses}×</td></tr>`).join('')}</tbody></table></div>`;
+  } catch (e) { el.textContent = 'Konnte nicht geladen werden.'; }
 }
 async function loadStudentFacts(s) {
   const el = $('#stufacts'); if (!el) return;
@@ -645,7 +662,7 @@ function render() {
   else if (ui.view === 'klasse') main.innerHTML = viewKlasse();
   else if (ui.view === 'fakten') { main.innerHTML = viewFakten(); loadFakten(); }
   else if (ui.view === 'auswertung') { vergleich = null; main.innerHTML = viewAuswertung(); chartRO = new ResizeObserver(drawAuswertung); chartRO.observe($('#aw')); loadVergleich(); }
-  else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) loadStudentFacts(s); }
+  else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) { loadStudentFacts(s); loadStudentMemory(s); } }
   else main.innerHTML = viewErfassen();
 }
 function route() { const h = location.hash.slice(1); ui.view = ['erfassen', 'klasse', 'schueler', 'fakten', 'auswertung', 'verwalten'].includes(h) ? h : (P() ? 'erfassen' : 'klasse'); render(); }
