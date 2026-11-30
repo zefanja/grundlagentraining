@@ -14,6 +14,7 @@ Selbst gehostete Web-App für das Grundaufgaben-Training (1+1, 1·1) in Klasse 5
 | `web/index.html` | Startseite mit zwei Knöpfen (Schüler / Lehrkraft) |
 | `web/lehrer.html`, `web/schueler.html` | die beiden Apps |
 | `web/shared.js` | gemeinsame Logik: Sätze A1–M7, Mischung 50/30/20, Ziele |
+| `web/import.js` | Klassenliste (.xlsx/.csv) im Browser lesen, zufällige Kürzel |
 | `web/vendor/` | supabase-js und qrcode-generator (MIT), lokal mitgeliefert |
 | `web/config.example.js` | Vorlage für die Zugangsdaten |
 | `scripts/build-pages.mjs` | baut die Seite für GitHub Pages, erzeugt `config.js` aus Secrets |
@@ -50,6 +51,14 @@ SUPABASE_URL=https://xyz.supabase.co SUPABASE_ANON_KEY=... node scripts/build-pa
 5. **Content-Security-Policy.** In `nginx.conf` bei `connect-src` die Adresse deiner Supabase-Instanz eintragen.
 6. **Starten.** In Portainer einen Stack aus `docker-compose.yml` anlegen (oder `docker compose up -d`). HTTPS über deinen vorhandenen Reverse Proxy. Ohne HTTPS funktioniert die App auf Handys nicht zuverlässig.
 7. **Ausprobieren.** Lehrer-App öffnen → Klasse anlegen → Kürzel einfügen → „PINs für alle ohne PIN erzeugen“ → „Zugangskarten drucken“. Mit dem eigenen Handy den QR-Code scannen, PIN eintippen, Tipptest und einen Sprint machen. Der Wert erscheint in der Lehrer-App unter „Klasse“ und „Schüler“.
+
+## Klassenliste importieren
+
+Unter *Verwalten → Aus Klassenliste importieren* eine Excel-Datei (.xlsx) oder CSV mit einer Kopfzeile „Name“ und „Vorname“ (optional „lfd. Nr.“) wählen.
+
+- Die Datei wird **nur im Browser** gelesen. Jedes Kind bekommt ein **zufälliges Kürzel** (z. B. `KX47`); an Supabase geht nur das Kürzel, kein Name.
+- Danach erzeugt die App die PINs und bietet die **Zuordnungsliste** (Nr., Name, Vorname, Kürzel) zum Drucken/als PDF und als CSV an. Diese Liste lokal bei deinen Unterlagen aufbewahren; nach dem Neuladen der Seite sind die Namen weg.
+- Aus Namen abgeleitete Kürzel (z. B. „MUELAN“) sind bewusst nicht vorgesehen: Sie wären in der Klasse sofort zuzuordnen und damit personenbezogene Daten in der Cloud.
 
 ## Ablauf mit den Kindern
 
