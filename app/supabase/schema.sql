@@ -138,6 +138,11 @@ alter table public.sprints add column if not exists in_class boolean not null de
 update public.sprints set in_class = true where medium = 'papier' and not in_class;
 -- Demo-Klassen (zum Vorführen) lassen sich mit einem Klick wieder entfernen
 alter table public.classes add column if not exists is_demo boolean not null default false;
+-- Automatischer Stufen-/Satzwechsel: Für das Kriterium zählen nur Sprints, die NACH dem letzten
+-- Wechsel gespeichert wurden (id > since_sprint). So zählt kein Sprint doppelt.
+alter table public.students add column if not exists since_sprint bigint not null default 0;
+update public.students st set since_sprint = coalesce((select max(id) from public.sprints r where r.student_id = st.id and r.d < st.since), 0)
+ where since_sprint = 0;
 
 -- ---------------------------------------------------------------------
 -- Zeilenschutz (RLS): Lehrkräfte sehen nur eigene Klassen
@@ -308,6 +313,7 @@ begin
       from (select * from jsonb_to_recordset(p_attempts) as t(f text, s text, g int, ok boolean, ms int) limit 400) x
      where x.f is not null;
   end if;
+  if inc then return json_build_object('ok', true, 'id', spr, 'in_class', inc, 'student', _advance(sid, spr)); end if;
   return json_build_object('ok', true, 'id', spr, 'in_class', inc);
 end $$;
 
@@ -409,6 +415,7 @@ begin
       end if;
     end loop;
   end loop;
+  update students st set since_sprint = coalesce((select max(id) from sprints r where r.student_id = st.id and r.d < st.since), 0) where st.class_id = cid;
   return json_build_object('class', cid, 'students', n_s, 'sprints', n_r);
 end $$;
 
@@ -423,20 +430,96 @@ begin
   return json_build_object('deleted', n);
 end $$;
 
+-- Persönliche Ziele (wie goalPaper/goalApp in shared.js)
+create or replace function public._goal(p_student uuid, p_medium text) returns int
+language sql stable security definer set search_path = public as $$
+  select case
+    when p_medium = 'app' and s.goal_app > 0 then s.goal_app
+    when p_medium = 'app' and s.tap_rate > 0 then greatest(10, round(s.tap_rate / 4.0)::int)
+    when s.goal_paper > 0 then s.goal_paper
+    when s.write_rate > 0 then round(s.write_rate / 2.5)::int
+    else 30 end
+  from students s where s.id = p_student
+$$;
+
+-- Nach jedem zählenden Sprint (Papier oder App im Unterricht) automatisch auswerten:
+--   Stufe 1 (Akquisition): 2 Sprints in Folge mit 0 Fehlern            → Stufe 2
+--   Stufe 2 (Flüssigkeit): 2 Sprints in Folge ≥ Ziel, höchstens 2 Fehler → Satz fertig, nächster Satz
+--   Gezählt wird je Medium (Papier oder App), es reicht eines.
+--   Kontrollen (7, 14, 28 Tage nach Satzende): fällige Kontrolle gilt als bestanden, wenn dieser
+--   Sprint das Ziel erreicht (≥ Ziel, höchstens 2 Fehler). Höchstens eine Kontrolle pro Satz und Tag.
+create or replace function public._advance(p_student uuid, p_sprint bigint)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  s students; r sprints; ok_stage boolean := false; res text := null; nxt text; mx bigint;
+  ids text[] := array['A1','A2','A3','A4','A5','A6','A7','M1','M2','M3','M4','M5','M6','M7'];
+  steps int[] := array[7,14,28]; dn jsonb := '[]'::jsonb; x jsonb; n int; passed text[] := '{}';
+  hit boolean; today date := local_today();
+begin
+  select * into s from students where id = p_student for update;
+  select * into r from sprints where id = p_sprint and student_id = p_student;
+  if s.id is null or r.id is null or r.mode <> 'sprint' or not (r.medium = 'papier' or r.in_class) then return null; end if;
+
+  -- Kontrollen
+  hit := r.correct >= _goal(p_student, r.medium) and r.errors <= 2;
+  for x in select * from jsonb_array_elements(coalesce(s.done, '[]'::jsonb)) loop
+    n := coalesce(jsonb_array_length(x->'checks'), 0);
+    if hit and n < 3 and (x->>'d')::date + steps[n + 1] <= today
+       and not coalesce((x->'checks') @> to_jsonb(today::text), false) then
+      x := jsonb_set(x, '{checks}', coalesce(x->'checks', '[]'::jsonb) || to_jsonb(today::text));
+      passed := passed || (x->>'set');
+    end if;
+    dn := dn || jsonb_build_array(x);
+  end loop;
+  s.done := dn;
+
+  -- Stufe / Satz (nur der aktuelle Satz, nur Sprints nach dem letzten Wechsel)
+  if r.set_id = s.set_id then
+    select bool_or(ok) into ok_stage from (
+      select medium, count(*) = 2 and bool_and(case when s.stage = 1 then errors = 0
+                                                    else correct >= _goal(p_student, medium) and errors <= 2 end) ok
+        from (select medium, correct, errors, row_number() over (partition by medium order by id desc) rn
+                from sprints where student_id = p_student and mode = 'sprint' and set_id = s.set_id
+                 and (medium = 'papier' or in_class) and id > s.since_sprint) t
+       where rn <= 2 group by medium) q;
+    if coalesce(ok_stage, false) then
+      select max(id) into mx from sprints where student_id = p_student;
+      if s.stage = 1 then
+        s.stage := 2; s.since := today; s.since_sprint := mx; res := 'stage';
+      else
+        nxt := coalesce(ids[array_position(ids, s.set_id) + 1], s.set_id);
+        if not exists (select 1 from jsonb_array_elements(s.done) e where e->>'set' = s.set_id) then
+          s.done := s.done || jsonb_build_array(jsonb_build_object('set', s.set_id, 'd', today, 'checks', '[]'::jsonb));
+        end if;
+        if nxt <> s.set_id then s.set_id := nxt; s.stage := 1; s.since := today; res := 'set'; else res := 'fertig'; end if;
+        s.since_sprint := mx;
+      end if;
+    end if;
+  end if;
+
+  update students set stage = s.stage, set_id = s.set_id, since = s.since, since_sprint = s.since_sprint, done = s.done where id = p_student;
+  return json_build_object('advanced', res, 'checks', to_jsonb(passed), 'set_id', s.set_id, 'stage', s.stage,
+                           'since', s.since, 'since_sprint', s.since_sprint, 'done', s.done);
+end $$;
+
 -- Papierwert eintragen (null + null = löschen)
 create or replace function public.teacher_paper(
   p_student uuid, p_d date, p_kind text, p_set text, p_correct int, p_errors int)
-returns json language plpgsql security invoker set search_path = public as $$
+returns json language plpgsql security definer set search_path = public as $$
+declare spr bigint; adv json;
 begin
+  if not owns_student(p_student) then raise exception 'not allowed' using errcode = '42501'; end if;
   if p_correct is null and p_errors is null then
     delete from sprints where student_id = p_student and d = p_d and kind = p_kind and medium = 'papier';
-  else
-    insert into sprints(student_id, d, set_id, correct, errors, kind, medium, mode, in_class)
-    values (p_student, p_d, p_set, coalesce(p_correct, 0), coalesce(p_errors, 0), p_kind, 'papier', 'sprint', true)
-    on conflict (student_id, d, kind) where medium = 'papier'
-    do update set correct = excluded.correct, errors = excluded.errors;
+    return json_build_object('ok', true);
   end if;
-  return json_build_object('ok', true);
+  insert into sprints(student_id, d, set_id, correct, errors, kind, medium, mode, in_class)
+  values (p_student, p_d, p_set, least(greatest(coalesce(p_correct, 0), 0), 600), least(greatest(coalesce(p_errors, 0), 0), 300), p_kind, 'papier', 'sprint', true)
+  on conflict (student_id, d, kind) where medium = 'papier'
+  do update set correct = excluded.correct, errors = excluded.errors
+  returning id into spr;
+  adv := _advance(p_student, spr);
+  return json_build_object('ok', true, 'id', spr, 'student', adv);
 end $$;
 
 -- Faktenanalyse aus den App-Antworten (Klasse oder einzelnes Kind)
@@ -478,6 +561,8 @@ revoke all on function public.teacher_open_window(uuid,int) from public, anon;
 revoke all on function public.teacher_close_window(uuid) from public, anon;
 revoke all on function public.teacher_demo_load(jsonb) from public, anon;
 revoke all on function public.teacher_demo_clear() from public, anon;
+revoke all on function public._advance(uuid,bigint) from public, anon, authenticated;
+revoke all on function public._goal(uuid,text) from public, anon, authenticated;
 grant execute on function public.teacher_new_pin(uuid) to authenticated;
 grant execute on function public.teacher_paper(uuid,date,text,text,int,int) to authenticated;
 grant execute on function public.teacher_fact_stats(uuid,uuid,int) to authenticated;

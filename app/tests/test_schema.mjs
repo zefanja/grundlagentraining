@@ -155,3 +155,71 @@ ok((await as('authenticated',T1,`select in_class from sprints where medium='papi
 // delete class cascades
 await as('authenticated',T1,`delete from classes where id=$1`,[cls.id]);
 ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascade delete');
+
+// ---- Automatischer Stufen-/Satzwechsel und Kontrollen ----
+{
+  const [k] = await as('authenticated',T1,`insert into classes(name) values ('auto') returning *`);
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,write_rate,tap_rate) values ($1,'AU',90,120) returning *`,[k.id]);
+  const paper = async (d, c, e) => (await as('authenticated',T1,`select teacher_paper($1,$2,'T',(select set_id from students where id=$1),$3,$4) j`,[a.id,d,c,e]))[0].j;
+  const stu = async () => (await as('authenticated',T1,`select set_id, stage, since, since_sprint, done from students where id=$1`,[a.id]))[0];
+  // Ziel Papier = 90 / 2,5 = 36, Ziel App = 120 / 4 = 30
+  let j = await paper('2026-11-02', 20, 0);
+  ok(j.student.advanced === null && (await stu()).stage === 1, 'Akquisition: 1× fehlerfrei reicht nicht');
+  j = await paper('2026-11-03', 22, 1);
+  ok(j.student.advanced === null, 'Fehler unterbricht die Serie');
+  j = await paper('2026-11-04', 24, 0);
+  ok(j.student.advanced === null, 'erst 1× fehlerfrei nach dem Fehler');
+  j = await paper('2026-11-05', 25, 0);
+  let st = await stu();
+  ok(j.student.advanced === 'stage' && st.stage === 2 && st.set_id === 'A1', 'automatisch weiter zu Flüssigkeit nach 2× fehlerfrei');
+  j = await paper('2026-11-06', 40, 1);
+  ok(j.student.advanced === null, 'Flüssigkeit: Sprints vor dem Wechsel zählen nicht, 1× Ziel reicht nicht');
+  j = await paper('2026-11-09', 30, 0);
+  ok(j.student.advanced === null, 'unter Ziel unterbricht');
+  j = await paper('2026-11-10', 37, 3);
+  ok(j.student.advanced === null, 'mehr als 2 Fehler zählt nicht');
+  j = await paper('2026-11-11', 36, 2);
+  j = await paper('2026-11-12', 38, 0);
+  st = await stu();
+  ok(j.student.advanced === 'set' && st.set_id === 'A2' && st.stage === 1 && st.done.length === 1 && st.done[0].set === 'A1', 'automatisch Satz A1 fertig, weiter mit A2');
+  // Papierwert korrigieren (gleicher Tag) löst nichts doppelt aus
+  j = await paper('2026-11-12', 39, 0);
+  ok(j.student.advanced === null && (await stu()).set_id === 'A2', 'Korrektur eines alten Werts zählt nicht für den neuen Satz');
+  // App im Unterricht zählt, zu Hause nicht
+  const pinA = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[a.id]))[0].j.pin;
+  const tokA = (await as('anon',null,`select student_login_pin($1) j`,[pinA]))[0].j.token;
+  const appSave = async (c, e) => (await as('anon',null,`select student_save($1,'sprint','A2',$2,$3,'[]'::jsonb) j`,[tokA,c,e]))[0].j;
+  await as('authenticated',T1,`select teacher_close_window($1)`,[k.id]);
+  await db.exec(`update classes set window_until = null, schedule = '[]' where id = '${k.id}'`);
+  await appSave(20, 0); j = await appSave(21, 0);
+  ok(j.in_class === false && !j.student && (await stu()).stage === 1, 'Übung zu Hause löst keinen Wechsel aus');
+  await as('authenticated',T1,`select teacher_open_window($1,12)`,[k.id]);
+  await appSave(20, 0); j = await appSave(22, 0);
+  ok(j.in_class && j.student.advanced === 'stage' && (await stu()).stage === 2, 'App im Unterricht: automatisch weiter zu Flüssigkeit');
+  await appSave(31, 1); j = await appSave(30, 2);
+  ok(j.student.advanced === 'set' && (await stu()).set_id === 'A3', 'App im Unterricht: 2× App-Ziel (30) → nächster Satz');
+  // Kontrollen: fällig nach 7 Tagen; Sprint mit Zielwert = bestanden
+  await db.exec(`update students set done = '[{"set":"A1","d":"${addDaysSql(-7)}","checks":[]},{"set":"A2","d":"${addDaysSql(-2)}","checks":[]}]' where id = '${a.id}'`);
+  j = await appSave(25, 0);
+  ok(j.student.checks.length === 0, 'Kontrolle fällig, Sprint unter Ziel: nicht bestanden (bleibt fällig)');
+  j = await appSave(33, 1);
+  st = await stu();
+  ok(JSON.stringify(j.student.checks) === '["A1"]' && st.done[0].checks.length === 1 && st.done[1].checks.length === 0, 'Kontrolle A1 nach 7 Tagen automatisch bestanden, A2 noch nicht fällig');
+  j = await appSave(34, 0);
+  ok(j.student.checks.length === 0 && (await stu()).done[0].checks.length === 1, 'höchstens eine Kontrolle pro Satz und Tag');
+  await db.exec(`update students set done = '[{"set":"A1","d":"${addDaysSql(-30)}","checks":["${addDaysSql(-23)}","${addDaysSql(-16)}"]}]' where id = '${a.id}'`);
+  j = await paper(addDaysSql(0), 40, 0);
+  ok(JSON.stringify(j.student.checks) === '["A1"]' && (await stu()).done[0].checks.length === 3, 'Papier: 28-Tage-Kontrolle bestanden, Satz gefestigt');
+  j = await paper(addDaysSql(-1), 41, 0);
+  ok(j.student.checks.length === 0, 'nach 3 Kontrollen keine weitere');
+  // letzter Satz M7: fertig, bleibt M7
+  await db.exec(`update students set set_id = 'M7', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
+  await as('authenticated',T1,`select teacher_paper($1,'2026-10-01','T','M7',37,0)`,[a.id]);
+  j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-02','T','M7',37,0) j`,[a.id]))[0].j;
+  st = await stu();
+  ok(j.student.advanced === 'fertig' && st.set_id === 'M7' && st.done.some(x => x.set === 'M7'), 'M7 abgeschlossen: alle Sätze geschafft');
+  let ee = null; try { await as('authenticated',T2,`select teacher_paper($1,'2026-10-03','T','M7',37,0)`,[a.id]); } catch (x) { ee = x; }
+  ok(!!ee, 'andere Lehrkraft kann keine Papierwerte eintragen');
+  for (const f of [`_advance('${a.id}', 1)`, `_goal('${a.id}', 'app')`]) { ee = null; try { await as('anon',null,`select ${f}`); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call ' + f.split('(')[0]); }
+}
+function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new Date(d.toLocaleString('en-US', { timeZone: 'Europe/Berlin' })).toISOString().slice(0, 10); }

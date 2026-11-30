@@ -72,6 +72,9 @@ ok(errs.length===0,'no script errors '+errs.join('|'));
 
 // ---- Teil 2: QR-Link mit PIN, gemeinsames Gerät, Unterrichtssprint ----
 const win=(await as('authenticated',T1,`select teacher_open_window($1,12) j`,[cls.id]))[0].j;
+// Vorbereitung automatischer Satzwechsel: App-Ziel 4, ein zählender Sprint mit Ziel liegt schon vor
+await db.exec(`update students set goal_app = 4, since_sprint = (select coalesce(max(id),0) from sprints) where id = '${st.id}'`);
+await db.exec(`insert into sprints(student_id, set_id, correct, errors, kind, medium, mode, in_class) values ('${st.id}', 'M5', 6, 0, 'T', 'app', 'sprint', true)`);
 const dom2=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#p='+PIN+'&geraet=gemeinsam',pretendToBeVisual:true,beforeParse(w){
   let clock=0; w.__clock=v=>clock=v; w.__adv=d=>clock+=d; w.performance.now=()=>clock;
   w.requestAnimationFrame=cb=>setTimeout(()=>cb(clock),5); w.cancelAnimationFrame=id=>clearTimeout(id);
@@ -94,6 +97,9 @@ w2.__adv(60001); await sleep(600);
 ok(d2.body.textContent.includes('zählt als Unterrichtssprint'),'Ergebnis: zählt als Unterrichtssprint');
 const ic=await db.query(`select in_class, correct from sprints where mode='sprint' and medium='app' order by id desc limit 1`);
 ok(ic.rows[0].in_class===true&&ic.rows[0].correct===4,'DB: in_class '+JSON.stringify(ic.rows[0]));
+ok(/Satz geschafft!/.test(d2.querySelector('#adv').textContent)&&/M6/.test(d2.querySelector('#adv').textContent),'Rückmeldung: '+d2.querySelector('#adv').textContent);
+const st2=(await db.query(`select set_id, stage, done from students where id=$1`,[st.id])).rows[0];
+ok(st2.set_id==='M6'&&st2.stage===1&&st2.done.some(x=>x.set==='M5'),'DB: automatisch weiter mit M6');
 d2.querySelector('#home').click(); await sleep(400);
 ok(d2.body.textContent.includes('PIN von deiner Karte'),'nach Fertig abgemeldet (gemeinsames Gerät)');
 ok(errs2.length===0,'keine Skriptfehler Teil 2 '+errs2.join('|'));
