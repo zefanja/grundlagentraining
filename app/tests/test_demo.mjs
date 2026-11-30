@@ -38,6 +38,8 @@ const cl = await as('authenticated', T1, `select id, name, is_demo, paper, jsonb
 ok(cl.length === 3 && cl.filter((c) => c.is_demo).length === 2 && !cl[0].is_demo && cl[1].n === 3, 'Demo-Klassen markiert, mit Stundenplan');
 ok(cl[0].paper === false && cl[1].paper === false && cl[2].paper === true, 'Papier: neue Klasse aus, Demo 5a aus, Demo 6b an');
 ok((await db.query(`select count(*)::int n from sprints r join students s on s.id=r.student_id where s.class_id=$1 and r.medium='papier'`, [cl[1].id])).rows[0].n === 0, 'Demo 5a ohne Papierwerte');
+const fm = (await db.query(`select count(*)::int n, count(distinct student_id)::int k, count(*) filter (where due <= local_today())::int d from fact_memory m join students s on s.id=m.student_id where s.class_id=$1`, [cl[1].id])).rows[0];
+ok(fm.k === 24 && fm.n > 24 * 20 && fm.d > 0, `FSRS-Gedächtnis aus den Demo-Antworten: ${fm.n} Fakten, ${fm.d} heute fällig`);
 const fsx = await as('authenticated', T1, `select * from teacher_fact_stats($1)`, [cl[2].id]);
 ok(fsx.length > 20 && fsx.some((f) => / · /.test(f.fact)), 'Faktenanalyse hat Daten (' + fsx.length + ' Fakten)');
 const slow = fsx.filter((f) => f.n >= 5).sort((a, b) => b.median_ms - a.median_ms)[0];
@@ -61,7 +63,7 @@ const html = fs.readFileSync(P + 'web/lehrer.html', 'utf8')
   .replace('<script src="shared.js"></script>', inline('shared.js'))
   .replace('<script src="import.js"></script>', inline('import.js'))
   .replace('<script src="demo.js"></script>', inline('demo.js'));
-const T = { classes: [{ id: 'real', name: 'G6a', join_code: 'X', created_at: '0', schedule: [], is_demo: false, paper: false }], students: [], sprints: [] };
+const T = { fact_memory: [], classes: [{ id: 'real', name: 'G6a', join_code: 'X', created_at: '0', schedule: [], is_demo: false, paper: false }], students: [], sprints: [] };
 let id = 1; const rpcCalls = [];
 class B { constructor(t) { this.t = t; this.f = []; this.op = 'select'; }
   select() { return this } insert(p) { this.op = 'insert'; this.p = Array.isArray(p) ? p : [p]; return this } update(p) { this.op = 'update'; this.p = p; return this } delete() { this.op = 'delete'; return this }

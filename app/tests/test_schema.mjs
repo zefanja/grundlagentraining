@@ -223,3 +223,39 @@ ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascad
   for (const f of [`_advance('${a.id}', 1)`, `_goal('${a.id}', 'app')`]) { ee = null; try { await as('anon',null,`select ${f}`); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call ' + f.split('(')[0]); }
 }
 function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new Date(d.toLocaleString('en-US', { timeZone: 'Europe/Berlin' })).toISOString().slice(0, 10); }
+
+// ---- FSRS: Gedächtnis pro Fakt ----
+{
+  const [k] = await as('authenticated',T1,`insert into classes(name) values ('fsrs') returning *`);
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'FS',120) returning *`,[k.id]);  // App-Ziel 30 → 2000 ms pro Aufgabe
+  const pin = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[a.id]))[0].j.pin;
+  const tok = (await as('anon',null,`select student_login_pin($1) j`,[pin]))[0].j.token;
+  const save = async (mode, att) => (await as('anon',null,`select student_save($1,$2,'M4',10,1,$3::jsonb) j`,[tok,mode,JSON.stringify(att)]))[0].j;
+  const mem = async () => Object.fromEntries((await db.query(`select * from fact_memory where student_id=$1`,[a.id])).rows.map(r => [r.fact, r]));
+  await save('sprint', [{f:'3 · 4',s:'M5',g:12,ok:true,ms:1000},{f:'6 · 7',s:'M7',g:41,ok:false,ms:4000},{f:'8 · 7',s:'M7',g:56,ok:true,ms:3500},{f:'4 · 4',s:'M4',g:16,ok:true,ms:1800},{f:'4 · 4',s:'M4',g:16,ok:true,ms:2000}]);
+  let m = await mem();
+  ok(Object.keys(m).length === 4, 'FSRS: 4 Fakten im Gedächtnis (doppelte Aufgabe zählt einmal)');
+  ok(m['3 · 4'].last_rating === 4 && m['6 · 7'].last_rating === 1 && m['8 · 7'].last_rating === 2 && m['4 · 4'].last_rating === 3, 'Bewertung: schnell=4, falsch=1, langsam=2, normal=3');
+  ok(Math.abs(m['4 · 4'].stability - 3.7145) < 0.001 && Math.abs(m['6 · 7'].stability - 0.4872) < 0.001, 'Startstabilität: Good 3,7 Tage, Again 0,5 Tage');
+  const day = (await db.query(`select local_today() d`)).rows[0].d;
+  const plus = n => new Date(day.getTime() + n * 864e5).toISOString().slice(0,10);
+  ok(m['4 · 4'].due.toISOString().slice(0,10) === plus(4) && m['6 · 7'].due.toISOString().slice(0,10) === plus(1) && m['3 · 4'].due.toISOString().slice(0,10) === plus(14), 'fällig: Good in 4, Again in 1, Easy in 14 Tagen');
+  await save('sprint', [{f:'4 · 4',s:'M4',g:15,ok:false,ms:2000}]);
+  ok((await mem())['4 · 4'].last_rating === 3 && (await mem())['4 · 4'].reps === 1, 'am selben Tag nur eine Wiederholung je Fakt');
+  // 4 Tage später
+  await db.exec(`update fact_memory set last_review = last_review - 4, due = due - 4 where student_id = '${a.id}'`);
+  await save('ueben', [{f:'4 · 4',s:'M4',g:16,ok:true,ms:1900},{f:'3 · 4',s:'M5',g:11,ok:false,ms:2500}]);
+  m = await mem();
+  ok(m['4 · 4'].stability > 14 && m['4 · 4'].reps === 2, 'richtig nach 4 Tagen: Stabilität wächst auf ' + m['4 · 4'].stability.toFixed(1) + ' Tage (auch im Üben-Modus)');
+  ok(m['3 · 4'].stability < 13.8206 && m['3 · 4'].lapses === 1 && m['3 · 4'].difficulty > 3, 'falsch: Stabilität sinkt auf ' + m['3 · 4'].stability.toFixed(1) + ', vergessen +1');
+  const before = JSON.stringify(await mem());
+  await save('tipp', [{f:'4 · 4',s:'M4',g:16,ok:true,ms:500}]);
+  ok(JSON.stringify(await mem()) === before, 'Tipptest ändert das Gedächtnis nicht');
+  const st = (await as('anon',null,`select student_state($1) j`,[tok]))[0].j;
+  ok(Array.isArray(st.mem) && st.mem.length === 4 && st.mem.every(x => x.length === 4), 'student_state liefert das Gedächtnis');
+  ok((await as('authenticated',T1,`select * from fact_memory where student_id=$1`,[a.id])).length === 4, 'Lehrkraft sieht das Gedächtnis ihrer Kinder');
+  ok((await as('authenticated',T2,`select * from fact_memory`)).length === 0, 'andere Lehrkraft sieht nichts');
+  let ee = null; try { await as('anon',null,`select * from fact_memory`); } catch (x) { ee = x; } ok(!!ee, 'anon kann fact_memory nicht lesen');
+  ee = null; try { await as('authenticated',T1,`insert into fact_memory(student_id,fact,set_id,stability,difficulty,last_review,due,last_rating) values ($1,'x','M1',1,1,now(),now(),3)`,[a.id]); } catch (x) { ee = x; } ok(!!ee, 'Lehrkraft kann das Gedächtnis nicht direkt schreiben');
+  ee = null; try { await as('anon',null,`select _fsrs_update($1,'[]'::jsonb,2000,current_date)`,[a.id]); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call _fsrs_update');
+}

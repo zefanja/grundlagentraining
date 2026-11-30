@@ -140,6 +140,22 @@ update public.sprints set in_class = true where medium = 'papier' and not in_cla
 alter table public.classes add column if not exists is_demo boolean not null default false;
 -- Papier-Sprints (Papier erfassen, Papierziele, Papiertests) nur, wenn für die Klasse eingeschaltet
 alter table public.classes add column if not exists paper boolean not null default false;
+
+-- Gedächtnis pro Kind und Fakt (FSRS): Stabilität S (Tage bis 90 % Erinnerung), Schwierigkeit D (1–10)
+create table if not exists public.fact_memory (
+  student_id  uuid not null references public.students(id) on delete cascade,
+  fact        text not null check (length(fact) <= 16),
+  set_id      text not null,
+  stability   real not null,
+  difficulty  real not null,
+  last_review date not null,
+  due         date not null,
+  reps        int  not null default 1,
+  lapses      int  not null default 0,
+  last_rating smallint not null check (last_rating between 1 and 4),
+  primary key (student_id, fact)
+);
+create index if not exists fact_memory_due on public.fact_memory(student_id, due);
 -- Automatischer Stufen-/Satzwechsel: Für das Kriterium zählen nur Sprints, die NACH dem letzten
 -- Wechsel gespeichert wurden (id > since_sprint). So zählt kein Sprint doppelt.
 alter table public.students add column if not exists since_sprint bigint not null default 0;
@@ -157,6 +173,7 @@ alter table public.sprints         enable row level security;
 alter table public.attempts        enable row level security;
 alter table public.app_secret      enable row level security;
 alter table public.login_failures  enable row level security;
+alter table public.fact_memory     enable row level security;
 
 create or replace function public.owns_student(sid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -177,6 +194,8 @@ drop policy if exists t_sprints on public.sprints;
 create policy t_sprints on public.sprints for all to authenticated
   using (public.owns_student(student_id)) with check (public.owns_student(student_id));
 
+drop policy if exists t_memory on public.fact_memory;
+create policy t_memory on public.fact_memory for select to authenticated using (public.owns_student(student_id));
 drop policy if exists t_attempts on public.attempts;
 create policy t_attempts on public.attempts for select to authenticated
   using (public.owns_student(student_id));
@@ -273,6 +292,8 @@ begin
     'goal_paper', s.goal_paper, 'goal_app', s.goal_app, 'done', s.done,
     'today', local_today(),
     'window_open', class_window_open(c.id),
+    'mem', (select coalesce(json_agg(json_build_array(m.fact, round(m.stability::numeric, 2), m.last_review, m.due)), '[]'::json)
+              from fact_memory m where m.student_id = s.id),
     'recent', (select coalesce(json_agg(x order by x.created_at), '[]'::json) from (
                  select d, set_id, correct, errors, medium, in_class, created_at from sprints
                   where student_id = s.id and mode = 'sprint'
@@ -314,6 +335,9 @@ begin
            least(greatest(coalesce(x.ms, 0), 0), 600000)
       from (select * from jsonb_to_recordset(p_attempts) as t(f text, s text, g int, ok boolean, ms int) limit 400) x
      where x.f is not null;
+  end if;
+  if p_mode in ('sprint', 'ueben') then
+    perform _fsrs_update(sid, p_attempts, 60000.0 / greatest(_goal(sid, 'app'), 1), local_today());
   end if;
   if inc then return json_build_object('ok', true, 'id', spr, 'in_class', inc, 'student', _advance(sid, spr)); end if;
   return json_build_object('ok', true, 'id', spr, 'in_class', inc);
@@ -409,6 +433,9 @@ begin
       returning id into spr;
       n_r := n_r + 1;
       if jsonb_typeof(r->'a') = 'array' then
+        if coalesce(r->>'mode', 'sprint') in ('sprint', 'ueben') then
+          perform _fsrs_update(sid, r->'a', 60000.0 / greatest(_goal(sid, 'app'), 1), (r->>'d')::date);
+        end if;
         insert into attempts(sprint_id, student_id, fact, set_id, given, ok, ms, created_at)
         select spr, sid, left(x->>'f', 16), left(x->>'s', 4), (x->>'g')::int, (x->>'ok')::boolean,
                least(greatest((x->>'ms')::int, 0), 600000),
@@ -504,6 +531,69 @@ begin
                            'since', s.since, 'since_sprint', s.since_sprint, 'done', s.done);
 end $$;
 
+-- ---------------------------------------------------------------------
+-- FSRS-4.5 (Free Spaced Repetition Scheduler) mit den Standardparametern.
+-- Die Parameter sind an Karteikarten-Daten von Erwachsenen angepasst; für
+-- Einmaleins-Fakten von Kindern ein Startwert, keine geprüfte Norm.
+-- Bewertung je Fakt und Sprint: 1 falsch · 2 richtig, aber langsam · 3 richtig · 4 richtig und schnell
+-- Zielerinnerung 90 %: nächster Abstand = Stabilität (in Tagen), höchstens 365.
+-- ---------------------------------------------------------------------
+create or replace function public._fsrs_w(i int) returns float8 language sql immutable as $$
+  select (array[0.4872, 1.4003, 3.7145, 13.8206, 5.1618, 1.2298, 0.8975, 0.031, 1.6474,
+                0.1367, 1.0461, 2.1072, 0.0793, 0.3246, 1.587, 0.2272, 2.8755])[i + 1]::float8
+$$;
+create or replace function public._fsrs_r(t float8, s float8) returns float8 language sql immutable as $$
+  select power(1 + 19.0 / 81 * greatest(t, 0) / greatest(s, 0.01), -0.5)
+$$;
+create or replace function public._fsrs_d0(g int) returns float8 language sql immutable as $$
+  select least(10, greatest(1, _fsrs_w(4) - (g - 3) * _fsrs_w(5)))
+$$;
+create or replace function public._fsrs_nd(d float8, g int) returns float8 language sql immutable as $$
+  select least(10, greatest(1, _fsrs_w(7) * _fsrs_d0(4) + (1 - _fsrs_w(7)) * (d - _fsrs_w(6) * (g - 3))))
+$$;
+create or replace function public._fsrs_ns(s float8, d float8, r float8, g int) returns float8 language sql immutable as $$
+  select case when g = 1
+    then least(s, _fsrs_w(11) * power(d, -_fsrs_w(12)) * (power(s + 1, _fsrs_w(13)) - 1) * exp(_fsrs_w(14) * (1 - r)))
+    else s * (exp(_fsrs_w(8)) * (11 - d) * power(s, -_fsrs_w(9)) * (exp(_fsrs_w(10) * (1 - r)) - 1)
+              * case g when 2 then _fsrs_w(15) when 4 then _fsrs_w(16) else 1 end + 1)
+  end
+$$;
+create or replace function public._fsrs_ivl(s float8) returns int language sql immutable as $$
+  select least(365, greatest(1, round(s)))::int
+$$;
+
+-- Antworten eines Sprints ins Gedächtnis übernehmen (eine Wiederholung je Fakt und Tag).
+-- p_target_ms = Zeit pro Aufgabe beim persönlichen App-Ziel (60000 / Ziel).
+create or replace function public._fsrs_update(p_student uuid, p_attempts jsonb, p_target_ms float8, p_day date)
+returns int language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if jsonb_typeof(p_attempts) <> 'array' or jsonb_array_length(p_attempts) = 0 then return 0; end if;
+  insert into fact_memory as m (student_id, fact, set_id, stability, difficulty, last_review, due, reps, lapses, last_rating)
+  select p_student, g.fact, g.set_id, _fsrs_w(g.rating - 1), _fsrs_d0(g.rating), p_day,
+         p_day + _fsrs_ivl(_fsrs_w(g.rating - 1)), 1, (g.rating = 1)::int, g.rating
+    from (select left(x.f, 16) fact, left(max(coalesce(x.s, '')), 4) set_id,
+                 case when not bool_and(coalesce(x.ok, false)) then 1
+                      when percentile_cont(0.5) within group (order by x.ms) <= 0.6 * p_target_ms then 4
+                      when percentile_cont(0.5) within group (order by x.ms) <= 1.2 * p_target_ms then 3
+                      else 2 end rating
+            from (select * from jsonb_to_recordset(p_attempts) as t(f text, s text, ok boolean, ms int) limit 400) x
+           where x.f is not null and x.ms is not null
+           group by left(x.f, 16)) g
+  on conflict (student_id, fact) do update set
+    stability   = _fsrs_ns(m.stability, m.difficulty, _fsrs_r(excluded.last_review - m.last_review, m.stability), excluded.last_rating),
+    difficulty  = _fsrs_nd(m.difficulty, excluded.last_rating),
+    due         = excluded.last_review + _fsrs_ivl(_fsrs_ns(m.stability, m.difficulty, _fsrs_r(excluded.last_review - m.last_review, m.stability), excluded.last_rating)),
+    last_review = excluded.last_review,
+    reps        = m.reps + 1,
+    lapses      = m.lapses + (excluded.last_rating = 1)::int,
+    last_rating = excluded.last_rating,
+    set_id      = excluded.set_id
+  where m.last_review < excluded.last_review;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
 -- Papierwert eintragen (null + null = löschen)
 create or replace function public.teacher_paper(
   p_student uuid, p_d date, p_kind text, p_set text, p_correct int, p_errors int)
@@ -565,6 +655,7 @@ revoke all on function public.teacher_demo_load(jsonb) from public, anon;
 revoke all on function public.teacher_demo_clear() from public, anon;
 revoke all on function public._advance(uuid,bigint) from public, anon, authenticated;
 revoke all on function public._goal(uuid,text) from public, anon, authenticated;
+revoke all on function public._fsrs_update(uuid,jsonb,float8,date) from public, anon, authenticated;
 grant execute on function public.teacher_new_pin(uuid) to authenticated;
 grant execute on function public.teacher_paper(uuid,date,text,text,int,int) to authenticated;
 grant execute on function public.teacher_fact_stats(uuid,uuid,int) to authenticated;
@@ -576,6 +667,8 @@ grant execute on function public.teacher_demo_clear() to authenticated;
 -- Anonyme Nutzer brauchen keinen Tabellenzugriff
 revoke all on public.classes, public.students, public.student_secrets, public.sessions, public.sprints, public.attempts, public.app_secret, public.login_failures from anon;
 revoke all on public.student_secrets, public.sessions, public.app_secret, public.login_failures from authenticated;
+revoke all on public.fact_memory from anon;
+grant select on public.fact_memory to authenticated;
 grant select, insert, update, delete on public.classes, public.students, public.sprints to authenticated;
 grant select, delete on public.attempts to authenticated;
 grant usage on all sequences in schema public to authenticated;

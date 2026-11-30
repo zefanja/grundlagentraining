@@ -318,12 +318,13 @@ function countdown(next) {
 /* ---------- Sprint ---------- */
 function viewSprint(counted) {
   stopAll();
-  let items = S.sprintItems(me.set, 60), i = 0, att = [], shown = 0, cur = null, done = false;
+  const mem = S.memMap(me.mem);   // FSRS: fällige ältere Fakten zuerst
+  let items = S.sprintItems(me.set, 60, null, mem), i = 0, att = [], shown = 0, cur = null, done = false;
   const t0 = performance.now();
   app.innerHTML = `<div class="stage"><div class="timer"><i id="tb"></i></div><div class="secs" id="secs">60</div>
     <div class="prob" id="prob"></div><div class="note">Weiß nicht? OK drücken und weiter.</div></div>${padHTML()}`;
   const draw = () => { $('#prob').innerHTML = S.esc(cur.t) + ' = <span class="ans' + (buf ? '' : ' empty') + '">' + S.esc(buf) + '</span>'; };
-  const next = () => { if (i >= items.length) items = items.concat(S.sprintItems(me.set, 60)); cur = items[i]; buf = ''; shown = performance.now(); draw(); };
+  const next = () => { if (i >= items.length) items = items.concat(S.sprintItems(me.set, 60, null, mem)); cur = items[i]; buf = ''; shown = performance.now(); draw(); };
   const frame = () => {
     const el = performance.now() - t0, left = Math.max(0, SPRINT_MS - el);
     $('#tb').style.transform = 'scaleX(' + (left / SPRINT_MS) + ')';
