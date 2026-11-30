@@ -62,10 +62,14 @@ Unter *Verwalten → Aus Klassenliste importieren* eine Excel-Datei (.xlsx) oder
 - Danach erzeugt die App die PINs und bietet die **Zuordnungsliste** (Nr., Name, Vorname, Kürzel) zum Drucken/als PDF und als CSV an. Diese Liste lokal bei deinen Unterlagen aufbewahren; nach dem Neuladen der Seite sind die Namen weg.
 - Aus Namen abgeleitete Kürzel (z. B. „MUELAN“) sind bewusst nicht vorgesehen: Sie wären in der Klasse sofort zuzuordnen und damit personenbezogene Daten in der Cloud.
 
+## Papier ein- oder ausschalten (pro Klasse)
+
+Standardmäßig arbeitet eine Klasse **nur mit der App**. Alles, was zum Papier gehört (Reiter „Papier erfassen“, Papierwerte und -ziele, Schreibtempo, Eingangs-/Halbjahrestest, Papier in der Auswertung), ist ausgeblendet. Unter *Verwalten → Klassen* lässt es sich mit dem Häkchen **Papier-Sprints** für eine Klasse einschalten. Die Auswertung rechnet ohne Papier mit den App-Unterrichtssprints.
+
 ## Auswertung und Demo
 
 - **Auswertung** (eigener Reiter): Kennzahlen der Klasse, Entwicklung von Papier und App im Verhältnis zum persönlichen Ziel (Median pro Woche, mit Tabellenansicht), abgeschlossene Sätze pro Woche, Eingangstest und letzter Test je Rechenart sowie alle Klassen im Vergleich.
-- **Demodaten** (unter *Verwalten → Demo zum Vorführen*): lädt zwei erfundene Klassen (Demo 5a mit Plus/Minus, Demo 6b mit Einmaleins) mit 8 Wochen Verlauf, gut zum Zeigen in der Fachschaft. Demo-Klassen sind in der Auswahl mit „(Demo)“ markiert und werden mit „Demodaten entfernen“ samt allen Werten gelöscht; echte Klassen bleiben unberührt.
+- **Demodaten** (unter *Verwalten → Demo zum Vorführen*): lädt zwei erfundene Klassen mit 8 Wochen Verlauf: Demo 5a (Plus/Minus, nur App) und Demo 6b (Einmaleins, App und Papier), gut zum Zeigen in der Fachschaft. Demo-Klassen sind in der Auswahl mit „(Demo)“ markiert und werden mit „Demodaten entfernen“ samt allen Werten gelöscht; echte Klassen bleiben unberührt.
 
 ## Ablauf mit den Kindern
 

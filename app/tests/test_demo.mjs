@@ -34,8 +34,10 @@ for (const c of demo) {
   const r = (await as('authenticated', T1, `select teacher_demo_load($1::jsonb) j`, [JSON.stringify(c)]))[0].j;
   ok(r.students === c.students.length && r.sprints === c.students.reduce((a, s) => a + s.sprints.length, 0), `${c.name}: ${r.students} Kinder, ${r.sprints} Sprints geladen`);
 }
-const cl = await as('authenticated', T1, `select id, name, is_demo, jsonb_array_length(schedule) n from classes order by created_at`);
+const cl = await as('authenticated', T1, `select id, name, is_demo, paper, jsonb_array_length(schedule) n from classes order by created_at`);
 ok(cl.length === 3 && cl.filter((c) => c.is_demo).length === 2 && !cl[0].is_demo && cl[1].n === 3, 'Demo-Klassen markiert, mit Stundenplan');
+ok(cl[0].paper === false && cl[1].paper === false && cl[2].paper === true, 'Papier: neue Klasse aus, Demo 5a aus, Demo 6b an');
+ok((await db.query(`select count(*)::int n from sprints r join students s on s.id=r.student_id where s.class_id=$1 and r.medium='papier'`, [cl[1].id])).rows[0].n === 0, 'Demo 5a ohne Papierwerte');
 const fsx = await as('authenticated', T1, `select * from teacher_fact_stats($1)`, [cl[2].id]);
 ok(fsx.length > 20 && fsx.some((f) => / · /.test(f.fact)), 'Faktenanalyse hat Daten (' + fsx.length + ' Fakten)');
 const slow = fsx.filter((f) => f.n >= 5).sort((a, b) => b.median_ms - a.median_ms)[0];
@@ -59,7 +61,7 @@ const html = fs.readFileSync(P + 'web/lehrer.html', 'utf8')
   .replace('<script src="shared.js"></script>', inline('shared.js'))
   .replace('<script src="import.js"></script>', inline('import.js'))
   .replace('<script src="demo.js"></script>', inline('demo.js'));
-const T = { classes: [{ id: 'real', name: 'G6a', join_code: 'X', created_at: '0', schedule: [], is_demo: false }], students: [], sprints: [] };
+const T = { classes: [{ id: 'real', name: 'G6a', join_code: 'X', created_at: '0', schedule: [], is_demo: false, paper: false }], students: [], sprints: [] };
 let id = 1; const rpcCalls = [];
 class B { constructor(t) { this.t = t; this.f = []; this.op = 'select'; }
   select() { return this } insert(p) { this.op = 'insert'; this.p = Array.isArray(p) ? p : [p]; return this } update(p) { this.op = 'update'; this.p = p; return this } delete() { this.op = 'delete'; return this }
@@ -68,7 +70,7 @@ class B { constructor(t) { this.t = t; this.f = []; this.op = 'select'; }
 const rpc = (fn, a) => {
   rpcCalls.push(fn);
   if (fn === 'teacher_demo_load') {
-    const c = { id: 'c' + id++, name: a.p.name, join_code: 'D', created_at: String(id), schedule: a.p.schedule, is_demo: true }; T.classes.push(c);
+    const c = { id: 'c' + id++, name: a.p.name, join_code: 'D', created_at: String(id), schedule: a.p.schedule, is_demo: true, paper: !!a.p.paper }; T.classes.push(c);
     a.p.students.forEach((s) => { const sid = 's' + id++; T.students.push({ id: sid, class_id: c.id, code: s.code, grp: s.grp, write_rate: s.write_rate, tap_rate: s.tap_rate, goal_paper: 0, goal_app: 0, set_id: s.set_id, stage: s.stage, since: s.since, done: s.done, diag: s.diag, has_pin: false });
       s.sprints.forEach((r) => T.sprints.push({ id: id++, student_id: sid, d: r.d, set_id: r.s, correct: r.c, errors: r.e, kind: r.k, medium: r.m, mode: r.mode || 'sprint', in_class: !!r.ic, created_at: r.d + 'T' + String(r.t).padStart(4, '0') })); });
     return { class: c.id };
@@ -94,7 +96,17 @@ ok(w.location.hash === '#auswertung' && d.querySelector('nav a.on').textContent 
 await sleep(200);
 const tiles = [...d.querySelectorAll('.tile')].map((t) => t.textContent);
 ok(tiles.length === 5 && /24Kinder/.test(tiles[0]), 'Kennzahlen: ' + tiles.join(' · '));
-const trend = d.querySelector('#ch-trend svg');
+// Demo 5a: Papier ausgeschaltet → nichts vom Papier sichtbar
+const noPaper = () => !/Papier/.test([...d.querySelectorAll('main > *:not(#aw), #aw > .tiles, #aw > .grid2:first-of-type, #figs')].map((e) => e.textContent).join(' '));
+ok(d.querySelector('nav a[data-v=erfassen]').hidden && noPaper(), 'ohne Papier: Reiter, Kennzahlen und Diagramme ohne Papier');
+ok(/App: Median vom Ziel/.test(tiles.join(' ')), 'Kennzahlen aus App-Unterrichtssprints');
+let trend = d.querySelector('#ch-trend svg');
+ok(trend && trend.querySelectorAll('path').length === 1 && /App \d+ %/.test(trend.textContent) && !/Papier/.test(trend.textContent), 'Entwicklung: nur App-Linie');
+ok(!d.querySelector('#ch-diag'), 'kein Papiertest-Vergleich');
+// Demo 6b: Papier eingeschaltet
+const sel = d.querySelector('#f-cls'); sel.value = sel.options[2].value; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+ok(!d.querySelector('nav a[data-v=erfassen]').hidden && /Papier eingetragen/.test(d.querySelector('#figs').textContent), 'mit Papier: Reiter und Kennzahl Papier sichtbar');
+trend = d.querySelector('#ch-trend svg');
 ok(trend && trend.querySelectorAll('path').length === 2 && trend.querySelectorAll('circle').length >= 12, 'Entwicklung: zwei Linien (Papier, App) mit Punkten');
 ok(/Ziel/.test(trend.textContent) && /Papier \d+ %/.test(trend.textContent) && /App \d+ %/.test(trend.textContent), 'Ziellinie und direkte Beschriftung');
 const bars = d.querySelector('#ch-done svg');
@@ -104,14 +116,23 @@ ok(diag && diag.querySelectorAll('circle').length === 8 && /Plus/.test(diag.text
 ok(d.querySelectorAll('details.tbl tbody tr').length === 8, 'Tabellenansicht mit 8 Wochen');
 await sleep(200);
 const cmp = [...d.querySelectorAll('#cmp tbody tr')];
-ok(cmp.length === 2 && cmp[0].classList.contains('cur') && /Demo 5a/.test(cmp[0].textContent) && cmp.every((tr) => tr.querySelector('svg path')), 'Klassenvergleich: 2 Klassen mit Verlauf, aktuelle markiert');
+ok(cmp.length === 2 && cmp[1].classList.contains('cur') && /Demo 5a/.test(cmp[0].textContent) && /App/.test(cmp[0].textContent) && /Papier/.test(cmp[1].textContent) && cmp.every((tr) => tr.querySelector('svg path')), 'Klassenvergleich: 2 Klassen mit Verlauf, aktuelle markiert');
 trend.querySelector('.hit').dispatchEvent(new w.MouseEvent('pointermove', { bubbles: true, clientX: 300, clientY: 100 }));
 ok(d.querySelector('#tip').style.display === 'block' && /Woche ab/.test(d.querySelector('#tip').textContent) && /Papier/.test(d.querySelector('#tip').textContent), 'Tooltip: ' + d.querySelector('#tip').textContent);
 // Fakten und Klasse funktionieren mit Demodaten
 w.location.hash = 'klasse'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(100);
-ok(d.querySelectorAll('main table tbody tr').length === 24 && /Stillstand|Kriterium/.test(d.querySelector('main').textContent), 'Ansicht Klasse mit Demodaten');
+ok(d.querySelectorAll('main table tbody tr').length === 22 && /Papier/.test(d.querySelector('main thead').textContent), 'Ansicht Klasse (6b) mit Papier-Spalte');
+sel.value = sel.options[1].value; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(300);
+ok(d.querySelectorAll('main table tbody tr').length === 24 && !/Papier/.test(d.querySelector('main table').textContent) && /Stillstand|Kriterium/.test(d.querySelector('main').textContent), 'Ansicht Klasse (5a) ohne Papier-Spalte');
+w.location.hash = 'schueler'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(150);
+ok(!/Papier|Eingangs- und Halbjahrestest/.test(d.querySelector('main').textContent.replace(/Papierwert/g, '')), 'Ansicht Schüler (5a) ohne Papier und Papiertests');
+w.location.hash = 'erfassen'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(100);
+ok(d.querySelector('nav a.on').dataset.v === 'klasse', '„Papier erfassen“ ist ohne Papier nicht erreichbar');
 // entfernen
 w.location.hash = 'verwalten'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(100);
+ok(!/Schreib|Ziel Papier/.test(d.querySelector('#stutab thead').textContent), 'Verwalten (5a): keine Papier-Spalten');
+const box = d.querySelector('input[data-act=paper][data-cid="' + sel.value + '"]'); box.checked = true; box.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(150);
+ok(/Schreib/.test(d.querySelector('#stutab thead').textContent) && !d.querySelector('nav a[data-v=erfassen]').hidden, 'Papier in den Einstellungen einschalten zeigt alles wieder');
 click('[data-act=demo-clear]'); await sleep(50); click('#modal .ok'); await sleep(300);
 ok(rpcCalls.includes('teacher_demo_clear') && [...d.querySelectorAll('#f-cls option')].map((o) => o.textContent).join('|') === 'G6a', 'Demodaten entfernt, echte Klasse bleibt');
 ok(errs.length === 0, 'keine Skriptfehler ' + errs.join(' | '));

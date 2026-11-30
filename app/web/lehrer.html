@@ -126,7 +126,7 @@ tr.cur td{background:var(--soft)}
 <div id="appRoot">
 <header class="band">
   <div class="top">
-    <div><h1>Sprint-Tracker</h1><div class="sub">Grundaufgaben 1+1 und 1·1 · Papier und App</div></div>
+    <div><h1>Sprint-Tracker</h1><div class="sub" id="sub">Grundaufgaben 1+1 und 1·1</div></div>
     <div class="bar" style="margin:0"><button class="sm" id="win-open" style="background:#fff;color:var(--teal);border-color:#fff;font-weight:600">Unterrichtssprint freigeben</button><label class="small" for="f-cls">Klasse</label><select id="f-cls"></select><button class="sm" id="logout" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">Abmelden</button></div>
   </div>
   <div class="figs" id="figs"></div>
@@ -244,6 +244,7 @@ async function loadClass() {
 
 /* ---------- Berechnungen ---------- */
 const cls = () => classes.find(c => c.id === ui.cls) || null;
+const P = () => !!(cls() && cls().paper);   // Papier für diese Klasse eingeschaltet?
 const stuById = id => students.find(s => s.id === id);
 const rowsOf = sid => sprints.filter(r => r.student_id === sid);
 function dueChecks(s) { const out = []; (s.done || []).forEach(x => { const n = (x.checks || []).length; if (n < CHECKS.length) { const dd = addDays(x.d, CHECKS[n]); if (dd <= today()) out.push({ set: x.set, d: dd, late: dnum(today()) - dnum(dd) > 7 }); } }); return out; }
@@ -297,10 +298,12 @@ function renderHeader() {
     const st = students.map(status);
     const entered = students.filter(s => sprints.some(r => r.student_id === s.id && r.d === ui.date && r.kind === ui.kind && r.medium === 'papier')).length;
     const appToday = new Set(sprints.filter(r => r.medium === 'app' && r.mode === 'sprint' && r.in_class && r.d === today()).map(r => r.student_id)).size;
-    f = [[entered + ' / ' + students.length, 'Papier eingetragen (' + fmt(ui.date) + ')'], [appToday + ' / ' + students.length, 'heute Unterrichtssprint (App)'], [st.filter(x => x.met || x.acc).length, 'Kriterium erreicht'], [st.filter(x => x.stall).length, 'Stillstand ≥ 14 Tage'], [st.reduce((a, x) => a + x.due.length, 0), 'Kontrollen fällig']];
+    f = [...(P() ? [[entered + ' / ' + students.length, 'Papier eingetragen (' + fmt(ui.date) + ')']] : []), [appToday + ' / ' + students.length, 'heute Unterrichtssprint (App)'], [st.filter(x => x.met || x.acc).length, 'Kriterium erreicht'], [st.filter(x => x.stall).length, 'Stillstand ≥ 14 Tage'], [st.reduce((a, x) => a + x.due.length, 0), 'Kontrollen fällig']];
   }
   $('#figs').innerHTML = f.map(([n, l]) => `<div class="fig-c"><div class="fig-n">${esc(n)}</div><div class="fig-l">${esc(l)}</div></div>`).join('');
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === ui.view));
+  const pe = document.querySelector('nav a[data-v=erfassen]'); if (pe) pe.hidden = !P();
+  $('#sub').textContent = 'Grundaufgaben 1+1 und 1·1 · ' + (P() ? 'Papier und App' : 'App');
 }
 
 /* ---------- Ansichten ---------- */
@@ -328,9 +331,9 @@ function viewKlasse() {
   const counts = {}; students.forEach(s => counts[s.set_id] = (counts[s.set_id] || 0) + 1);
   const mx = Math.max(...Object.values(counts));
   const bars = S.IDS.filter(id => counts[id]).map(id => `<div class="rowbar"><span class="set">${id}</span><div><div class="b" style="width:${counts[id] / mx * 100}%" title="${esc(S.setName(id))}"></div></div><span class="num">${counts[id]}</span></div>`).join('');
-  const rows = list.map(({ s, st }) => `<tr><td class="code"><a href="#schueler" data-act="stu" data-sid="${esc(s.id)}">${esc(s.code)}</a></td><td>${esc(s.grp)}</td><td><span class="set">${esc(s.set_id)}</span> <span class="muted small">${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'}</span></td><td class="num">${st.days}</td><td class="num">${st.lastP ? st.lastP.correct + ' / ' + st.gP : '– / ' + st.gP}</td><td class="num app">${st.lastA ? st.lastA.correct + ' / ' + st.gA : '–'}</td><td class="num">${st.home7}</td><td>${hints(s, st, true)}</td></tr>`).join('');
-  return `<div class="grid2" style="margin-bottom:24px"><div class="panel"><h3>Kinder pro Satz</h3>${bars}</div><div class="panel"><h3>So liest du die Tabelle</h3><p class="small">„Tage“ zählt seit Beginn des aktuellen Satzes bzw. der Stufe. Papier und App stehen getrennt, jeweils letzter Wert / Ziel. Für das Kriterium zählen nur Papier und App-Sprints im Unterrichtsfenster. „Geübt 7 T.“ = freiwillige App-Sprints außerhalb des Unterrichts in den letzten 7 Tagen.</p><button data-act="csv">Klasse als CSV exportieren</button></div></div>
-  <div class="scroll"><table><thead><tr><th>Kürzel</th><th>Gr.</th><th>Satz · Stufe</th><th class="num">Tage</th><th class="num">Papier</th><th class="num">App (Unterricht)</th><th class="num">Geübt 7 T.</th><th>Hinweise</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const rows = list.map(({ s, st }) => `<tr><td class="code"><a href="#schueler" data-act="stu" data-sid="${esc(s.id)}">${esc(s.code)}</a></td><td>${esc(s.grp)}</td><td><span class="set">${esc(s.set_id)}</span> <span class="muted small">${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'}</span></td><td class="num">${st.days}</td>${P() ? `<td class="num">${st.lastP ? st.lastP.correct + ' / ' + st.gP : '– / ' + st.gP}</td>` : ''}<td class="num app">${st.lastA ? st.lastA.correct + ' / ' + st.gA : '–'}</td><td class="num">${st.home7}</td><td>${hints(s, st, true)}</td></tr>`).join('');
+  return `<div class="grid2" style="margin-bottom:24px"><div class="panel"><h3>Kinder pro Satz</h3>${bars}</div><div class="panel"><h3>So liest du die Tabelle</h3><p class="small">„Tage“ zählt seit Beginn des aktuellen Satzes bzw. der Stufe. ${P() ? 'Papier und App stehen getrennt, jeweils letzter Wert / Ziel. Für das Kriterium zählen nur Papier und App-Sprints im Unterrichtsfenster.' : 'App: letzter Unterrichtssprint / Ziel. Für das Kriterium zählen nur App-Sprints im Unterrichtsfenster.'} „Geübt 7 T.“ = freiwillige App-Sprints außerhalb des Unterrichts in den letzten 7 Tagen.</p><button data-act="csv">Klasse als CSV exportieren</button></div></div>
+  <div class="scroll"><table><thead><tr><th>Kürzel</th><th>Gr.</th><th>Satz · Stufe</th><th class="num">Tage</th>${P() ? '<th class="num">Papier</th>' : ''}<th class="num">App (Unterricht)</th><th class="num">Geübt 7 T.</th><th>Hinweise</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function viewSchueler() {
   if (!students.length) return '<div class="empty">Noch keine Kinder in dieser Klasse.</div>';
@@ -340,16 +343,16 @@ function viewSchueler() {
   const done = (s.done || []).slice().reverse().map(x => { const n = (x.checks || []).length, next = n < CHECKS.length ? addDays(x.d, CHECKS[n]) : null; return `<tr><td class="set">${esc(x.set)}</td><td>${fmt(x.d)}</td><td>${n} / 3</td><td>${next ? (next <= today() ? '<span class="chip info">fällig</span> ' : '') + fmt(next) : '<span class="chip ok">gesichert</span>'}</td><td>${next ? `<button class="sm" data-act="chk" data-set="${esc(x.set)}" data-r="1">bestanden</button> <button class="sm warn" data-act="chk" data-set="${esc(x.set)}" data-r="0">nicht bestanden</button>` : ''}</td></tr>`; }).join('');
   const diag = (s.diag || []).map((d, i) => `<tr><td>${esc(d.label)}</td><td>${fmt(d.d)}</td><td class="num">${d.add ?? '–'}</td><td class="num">${d.sub ?? '–'}</td><td class="num">${d.mul ?? '–'}</td><td class="num">${d.div ?? '–'}</td><td><button class="sm warn" data-act="deldiag" data-i="${i}" aria-label="Löschen">✕</button></td></tr>`).join('');
   const ent = rowsOf(s.id).slice().reverse().slice(0, 40).map(r => `<tr><td>${fmt(r.d)}</td><td>${r.medium === 'app' ? '<span class="app">App</span>' + (r.mode === 'sprint' ? (r.in_class ? ' · Unterricht' : ' · geübt') : '') : 'Papier'}${r.kind === 'K' ? ' · Kontrolle' : ''}${r.mode !== 'sprint' ? ' · ' + (r.mode === 'tipp' ? 'Tipptest' : 'Üben') : ''}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.correct}</td><td class="num">${r.errors}</td><td><button class="sm warn" data-act="delrow" data-id="${r.id}" aria-label="Eintrag löschen">✕</button></td></tr>`).join('');
-  return `<div class="bar"><select id="f-stu" aria-label="Kind">${opts}</select><span><span class="set">${esc(s.set_id)}</span> ${esc(S.setName(s.set_id))} · ${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'} seit ${fmt(s.since)}</span><span class="muted">Gruppe ${esc(s.grp)} · Ziel Papier ${st.gP} · <span class="app">Ziel App ${st.gA}</span></span></div>
+  return `<div class="bar"><select id="f-stu" aria-label="Kind">${opts}</select><span><span class="set">${esc(s.set_id)}</span> ${esc(S.setName(s.set_id))} · ${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'} seit ${fmt(s.since)}</span><span class="muted">Gruppe ${esc(s.grp)} · ${P() ? `Ziel Papier ${st.gP} · ` : ''}<span class="app">Ziel App ${st.gA}</span></span></div>
   <div class="bar">${hints(s, st, true)} ${s.stage === 1 && !st.acc ? `<button class="sm" data-act="stage" data-sid="${esc(s.id)}">Manuell: weiter zu Flüssigkeit</button>` : ''} ${!st.met ? `<button class="sm" data-act="set" data-sid="${esc(s.id)}">Manuell: Satz abschließen</button>` : ''}</div>
-  <div class="panel" style="margin-bottom:24px"><h3>Richtige Aufgaben pro Minute</h3><div><span class="key"><i style="background:var(--teal)"></i>Papier</span><span class="key"><i style="background:var(--app)"></i>App</span><span class="key">○ in der App geübt (zählt nicht)</span><span class="key">gestrichelt: Ziele · senkrecht: Satzwechsel</span></div><div class="fig"><svg id="chart" role="img" aria-label="Verlauf der Sprintwerte"></svg></div></div>
+  <div class="panel" style="margin-bottom:24px"><h3>Richtige Aufgaben pro Minute</h3><div>${P() ? '<span class="key"><i style="background:var(--teal)"></i>Papier</span>' : ''}<span class="key"><i style="background:var(--app)"></i>App${P() ? '' : ' (Unterrichtssprint)'}</span><span class="key">○ in der App geübt (zählt nicht)</span><span class="key">gestrichelt: ${P() ? 'Ziele' : 'Ziel'} · senkrecht: Satzwechsel</span></div><div class="fig"><svg id="chart" role="img" aria-label="Verlauf der Sprintwerte"></svg></div></div>
   <div class="grid2">
     <div><h3>Schwächste Aufgaben in der App (60 Tage)</h3><div id="stufacts" class="muted small">Lädt…</div>
       <h3 style="margin-top:24px">Abgeschlossene Sätze und Kontrollen</h3><p class="muted small">Stufen- und Satzwechsel passieren automatisch. Eine fällige Kontrolle (7, 14, 28 Tage) gilt als bestanden, sobald ein zählender Sprint das Ziel erreicht (höchstens 2 Fehler). Mit den Knöpfen kannst du von Hand eingreifen.</p>${done ? `<div class="scroll"><table><thead><tr><th>Satz</th><th>Abgeschlossen</th><th>Kontrollen</th><th>Nächste</th><th></th></tr></thead><tbody>${done}</tbody></table></div>` : '<p class="muted">Noch kein Satz abgeschlossen.</p>'}
-      <h3 style="margin-top:24px">Eingangs- und Halbjahrestest</h3>
+      ${P() ? `<h3 style="margin-top:24px">Eingangs- und Halbjahrestest</h3>
       <div class="bar"><select id="d-label" aria-label="Test"><option>Eingang</option><option>Halbjahr</option><option>Schuljahresende</option></select><input type="date" id="d-date" value="${today()}" aria-label="Datum Test"></div>
       <div class="bar"><input type="number" id="d-add" placeholder="+" aria-label="Addition"><input type="number" id="d-sub" placeholder="−" aria-label="Subtraktion"><input type="number" id="d-mul" placeholder="·" aria-label="Multiplikation"><input type="number" id="d-div" placeholder=":" aria-label="Division"><button data-act="adddiag">Speichern</button></div>
-      ${diag ? `<div class="scroll"><table><thead><tr><th>Test</th><th>Datum</th><th class="num">+</th><th class="num">−</th><th class="num">·</th><th class="num">:</th><th></th></tr></thead><tbody>${diag}</tbody></table></div>` : '<p class="muted small">Richtige Aufgaben pro Minute aus den vier Mischsprints (Ergebnis ÷ 2).</p>'}
+      ${diag ? `<div class="scroll"><table><thead><tr><th>Test</th><th>Datum</th><th class="num">+</th><th class="num">−</th><th class="num">·</th><th class="num">:</th><th></th></tr></thead><tbody>${diag}</tbody></table></div>` : '<p class="muted small">Richtige Aufgaben pro Minute aus den vier Mischsprints (Ergebnis ÷ 2).</p>'}` : ''}
     </div>
     <div><h3>Einträge</h3>${ent ? `<div class="scroll"><table><thead><tr><th>Datum</th><th>Art</th><th>Satz</th><th class="num">Richtig</th><th class="num">Fehler</th><th></th></tr></thead><tbody>${ent}</tbody></table></div>` : '<p class="muted">Noch keine Einträge.</p>'}</div>
   </div>`;
@@ -393,15 +396,15 @@ async function loadFakten() {
 }
 function viewVerwalten() {
   const c = cls();
-  const clsRows = classes.map(k => `<tr><td><input type="text" data-act="rencls" data-cid="${esc(k.id)}" value="${esc(k.name)}" aria-label="Klassenname"></td><td><button class="sm warn" data-act="delcls" data-cid="${esc(k.id)}">Löschen</button></td></tr>`).join('');
+  const clsRows = classes.map(k => `<tr><td><input type="text" data-act="rencls" data-cid="${esc(k.id)}" value="${esc(k.name)}" aria-label="Klassenname"></td><td><label class="small" style="white-space:nowrap"><input type="checkbox" data-act="paper" data-cid="${esc(k.id)}"${k.paper ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Papier</label></td><td><button class="sm warn" data-act="delcls" data-cid="${esc(k.id)}">Löschen</button></td></tr>`).join('');
   const setOpts = v => S.IDS.map(id => `<option${id === v ? ' selected' : ''}>${id}</option>`).join('');
-  const stu = students.map(s => `<tr data-sid="${esc(s.id)}"><td><input type="text" data-f="code" value="${esc(s.code)}" style="width:6em" aria-label="Kürzel"></td><td><select data-f="grp" aria-label="Gruppe">${['A', 'B', 'C'].map(g => `<option${g === s.grp ? ' selected' : ''}>${g}</option>`).join('')}</select></td><td class="num"><input type="number" data-f="write_rate" value="${s.write_rate || ''}" aria-label="Schreibtempo"></td><td class="num"><input type="number" data-f="tap_rate" value="${s.tap_rate || ''}" aria-label="Tipptempo"></td><td class="num"><input type="number" data-f="goal_paper" value="${s.goal_paper || ''}" placeholder="${S.goalPaper(s)}" aria-label="Ziel Papier"></td><td class="num"><input type="number" data-f="goal_app" value="${s.goal_app || ''}" placeholder="${S.goalApp(s)}" aria-label="Ziel App"></td><td><select data-f="set_id" aria-label="Satz">${setOpts(s.set_id)}</select></td><td><select data-f="stage" aria-label="Stufe"><option value="1"${s.stage === 1 ? ' selected' : ''}>Akq.</option><option value="2"${s.stage === 2 ? ' selected' : ''}>Fl.</option></select></td><td>${pins[s.id] ? `<span class="pinv">${esc(fmtPin(pins[s.id]))}</span>` : s.has_pin ? '<span class="muted small">gesetzt</span>' : '<span class="chip bad">keine</span>'} <button class="sm" data-act="pin">neu</button></td><td><button class="sm warn" data-act="delstu" aria-label="Kind entfernen">✕</button></td></tr>`).join('');
+  const stu = students.map(s => `<tr data-sid="${esc(s.id)}"><td><input type="text" data-f="code" value="${esc(s.code)}" style="width:6em" aria-label="Kürzel"></td><td><select data-f="grp" aria-label="Gruppe">${['A', 'B', 'C'].map(g => `<option${g === s.grp ? ' selected' : ''}>${g}</option>`).join('')}</select></td>${P() ? `<td class="num"><input type="number" data-f="write_rate" value="${s.write_rate || ''}" aria-label="Schreibtempo"></td>` : ''}<td class="num"><input type="number" data-f="tap_rate" value="${s.tap_rate || ''}" aria-label="Tipptempo"></td>${P() ? `<td class="num"><input type="number" data-f="goal_paper" value="${s.goal_paper || ''}" placeholder="${S.goalPaper(s)}" aria-label="Ziel Papier"></td>` : ''}<td class="num"><input type="number" data-f="goal_app" value="${s.goal_app || ''}" placeholder="${S.goalApp(s)}" aria-label="Ziel App"></td><td><select data-f="set_id" aria-label="Satz">${setOpts(s.set_id)}</select></td><td><select data-f="stage" aria-label="Stufe"><option value="1"${s.stage === 1 ? ' selected' : ''}>Akq.</option><option value="2"${s.stage === 2 ? ' selected' : ''}>Fl.</option></select></td><td>${pins[s.id] ? `<span class="pinv">${esc(fmtPin(pins[s.id]))}</span>` : s.has_pin ? '<span class="muted small">gesetzt</span>' : '<span class="chip bad">keine</span>'} <button class="sm" data-act="pin">neu</button></td><td><button class="sm warn" data-act="delstu" aria-label="Kind entfernen">✕</button></td></tr>`).join('');
   return `<div class="grid2">
-  <div><h2>Klassen</h2>${clsRows ? `<table><thead><tr><th>Name</th><th></th></tr></thead><tbody>${clsRows}</tbody></table>` : '<p class="muted">Noch keine Klasse.</p>'}
+  <div><h2>Klassen</h2>${clsRows ? `<table><thead><tr><th>Name</th><th title="Papier-Sprints, Papierziele und Papiertests anzeigen">Papier-Sprints</th><th></th></tr></thead><tbody>${clsRows}</tbody></table>` : '<p class="muted">Noch keine Klasse.</p>'}
     <div class="bar" style="margin-top:12px"><input type="text" id="n-cls" placeholder="z. B. 6b" aria-label="Neue Klasse"><button class="pri" data-act="addcls">Klasse anlegen</button></div></div>
   <div><h2>Datenschutz</h2><p class="note">Nur Kürzel oder Nummern eintragen, keine Namen. Die Zuordnung Kürzel → Name bleibt im Notenbuch. Beim Import einer Klassenliste werden die Namen nur in diesem Browser gelesen; gespeichert werden zufällige Kürzel. PINs werden nur verschlüsselt gespeichert und sind nach dem Neuladen nicht mehr sichtbar: Zugangskarten deshalb direkt nach dem Erzeugen drucken.</p>
     <div class="bar"><button data-act="csv">Klasse als CSV</button></div>
-    <h2 style="margin-top:24px">Demo zum Vorführen</h2><p class="note">Lädt zwei erfundene Klassen (Demo 5a mit Plus/Minus, Demo 6b mit Einmaleins) mit 8 Wochen Verlauf: Papier- und App-Sprints, Satzwechsel, Kontrollen, Eingangstests und Faktenanalyse. Ideal, um die App in der Fachschaft zu zeigen. Demo-Klassen sind markiert und lassen sich vollständig wieder entfernen.</p>
+    <h2 style="margin-top:24px">Demo zum Vorführen</h2><p class="note">Lädt zwei erfundene Klassen mit 8 Wochen Verlauf: Demo 5a (Plus/Minus, nur App) und Demo 6b (Einmaleins, App und Papier eingeschaltet). Enthalten sind Sprints, Satzwechsel, Kontrollen, Eingangstests und Faktenanalyse. Ideal, um die App in der Fachschaft zu zeigen. Demo-Klassen sind markiert und lassen sich vollständig wieder entfernen.</p>
     <div class="bar"><button class="pri" data-act="demo-load">Demodaten laden (2 Klassen)</button>${classes.some(k => k.is_demo) ? '<button class="warn" data-act="demo-clear">Demodaten entfernen</button>' : ''}</div></div></div>
   ${c ? `<h2 style="margin-top:32px">Kinder in ${esc(c.name)}</h2>
   <div class="panel" style="margin:12px 0 20px"><h3>Automatische Freigabe (Stundenplan)</h3>
@@ -410,8 +413,8 @@ function viewVerwalten() {
     <div class="bar" style="margin:10px 0 0"><select id="s-dow" aria-label="Wochentag">${[1, 2, 3, 4, 5].map(d => `<option value="${d}">${DOW[d]}</option>`).join('')}</select><input type="time" id="s-start" value="07:50" aria-label="Beginn"><input type="number" id="s-min" value="15" min="1" max="90" aria-label="Dauer in Minuten"><span class="small muted">min</span><button data-act="addsched">Zeit hinzufügen</button></div>
   </div>
   <div class="bar"><button class="pri" data-act="pins-missing">PINs für alle ohne PIN erzeugen</button><button data-act="pins-all">Alle PINs neu erzeugen</button><button data-act="cards" ${Object.keys(pins).length ? '' : 'disabled'}>Zugangskarten drucken (${students.filter(s => pins[s.id]).length})</button></div>
-  <div class="scroll"><table id="stutab"><thead><tr><th>Kürzel</th><th>Gr.</th><th class="num">Schreib&shy;tempo</th><th class="num">Tipp&shy;tempo</th><th class="num">Ziel Papier</th><th class="num">Ziel App</th><th>Satz</th><th>Stufe</th><th>PIN</th><th></th></tr></thead><tbody>${stu}</tbody></table></div>
-  <p class="muted small">Schreib- und Tipptempo in Ziffern pro Minute. Das Tipptempo misst die App beim Tipptest selbst. Ziele leer lassen = automatisch.</p>
+  <div class="scroll"><table id="stutab"><thead><tr><th>Kürzel</th><th>Gr.</th>${P() ? '<th class="num">Schreib&shy;tempo</th>' : ''}<th class="num">Tipp&shy;tempo</th>${P() ? '<th class="num">Ziel Papier</th>' : ''}<th class="num">Ziel App</th><th>Satz</th><th>Stufe</th><th>PIN</th><th></th></tr></thead><tbody>${stu}</tbody></table></div>
+  <p class="muted small">${P() ? 'Schreib- und Tipptempo' : 'Tipptempo'} in Ziffern pro Minute. Das Tipptempo misst die App beim Tipptest selbst. Ziele leer lassen = automatisch.</p>
   <h3 style="margin-top:20px">Kinder hinzufügen</h3><p class="muted small">Ein Kürzel pro Zeile, z. B. 01, 02 … Danach PINs erzeugen und Karten drucken.</p>
   <textarea id="n-stu" aria-label="Kürzel, eins pro Zeile"></textarea><div class="bar" style="margin-top:8px"><button class="pri" data-act="addstu">Hinzufügen</button></div>
   ${viewImport()}` : ''}`;
@@ -452,18 +455,18 @@ function csvRoster() {
 function drawChart() {
   const svg = $('#chart'); const s = stuById(ui.stu); if (!svg || !s) return;
   const box = svg.parentElement, W = box.clientWidth, H = box.clientHeight; if (!W || !H) return;
-  const rows = rowsOf(s.id).filter(r => r.mode === 'sprint');
+  const rows = rowsOf(s.id).filter(r => r.mode === 'sprint' && (P() || r.medium === 'app'));
   if (!rows.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">Noch keine Sprintwerte</text>`; return; }
   const m = { l: 44, r: 20, t: 24, b: 30 }, gP = S.goalPaper(s), gA = S.goalApp(s);
   const x0 = dnum(rows[0].d), x1 = Math.max(dnum(rows[rows.length - 1].d), x0 + 7);
-  const top = Math.max(gP, gA, ...rows.map(r => r.correct)) * 1.12;
+  const top = Math.max(P() ? gP : 0, gA, ...rows.map(r => r.correct)) * 1.12;
   const step = [5, 10, 20, 25, 50].find(v => top / v <= 5) || 50;
   const X = d => m.l + (dnum(d) - x0) / (x1 - x0) * (W - m.l - m.r), Y = v => H - m.b - v / top * (H - m.t - m.b);
   let h = '';
   for (let v = 0; v <= top; v += step) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
   rows.forEach((r, i) => { if (i > 0 && r.set_id !== rows[i - 1].set_id) { const x = X(r.d); h += `<line x1="${x}" x2="${x}" y1="${m.t - 6}" y2="${H - m.b}" stroke="var(--muted)" stroke-dasharray="2 4"/><text x="${x + 4}" y="${m.t + 6}">${esc(r.set_id)}</text>`; } });
   rows.filter(r => r.medium === 'app' && !r.in_class).forEach(r => { h += `<circle cx="${X(r.d)}" cy="${Y(r.correct)}" r="3" fill="none" stroke="var(--app)" stroke-opacity=".55"><title>${fmt(r.d)} geübt: ${r.correct} richtig</title></circle>`; });
-  [['papier', 'var(--teal)', gP], ['app', 'var(--app)', gA]].forEach(([md, col, g]) => {
+  [['papier', 'var(--teal)', gP], ['app', 'var(--app)', gA]].filter(x => P() || x[0] === 'app').forEach(([md, col, g]) => {
     const rr = rows.filter(r => r.medium === md && (md === 'papier' || r.in_class)); if (!rr.length) return;
     h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(g)}" y2="${Y(g)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="6 5"/><text x="${W - m.r}" y="${Y(g) - 6}" text-anchor="end" style="fill:${col}">Ziel ${md === 'app' ? 'App' : 'Papier'} ${g}</text>`;
     const byDay = {}; rr.forEach(r => { byDay[r.d] = Math.max(byDay[r.d] || 0, r.correct); });
@@ -483,7 +486,8 @@ const AW_WEEKS = 8;
 let vergleich = null;   // Kennzahlen aller Klassen (für den Vergleich)
 
 // Pro Woche: Median über die Kinder (jedes Kind zählt einmal) von „richtige Aufgaben ÷ persönliches Ziel“
-function classStats(studs, rows) {
+function classStats(studs, rows, paper) {
+  const M = paper ? 'papier' : 'app';   // Hauptmedium für Kennzahlen
   const t = today(), start = weekOf(addDays(t, -7 * (AW_WEEKS - 1)));
   const W = Array.from({ length: AW_WEEKS }, (_, i) => addDays(start, 7 * i));
   const byId = new Map(studs.map(s => [s.id, s])), per = {};
@@ -497,9 +501,9 @@ function classStats(studs, rows) {
   Object.entries(per).forEach(([k, v]) => { const [wk, m] = k.split('|'); const i = W.indexOf(wk); if (i >= 0) ser[m][i].push(median(v)); });
   const done = W.map(wk => studs.reduce((a, s) => a + (s.done || []).filter(x => weekOf(x.d) === wk).length, 0));
   const st = studs.map(s => status(s, rows));
-  const recent = studs.map(s => { const v = rows.filter(r => r.student_id === s.id && r.medium === 'papier' && r.mode === 'sprint' && dnum(t) - dnum(r.d) < 14).map(r => r.correct / S.goalPaper(s)); return v.length ? median(v) : null; }).filter(v => v != null);
+  const recent = studs.map(s => { const v = rows.filter(r => r.student_id === s.id && r.medium === M && (M === 'papier' || r.in_class) && r.mode === 'sprint' && dnum(t) - dnum(r.d) < 14).map(r => r.correct / (M === 'app' ? S.goalApp(s) : S.goalPaper(s))); return v.length ? median(v) : null; }).filter(v => v != null);
   return {
-    W, done, n: studs.length,
+    W, done, n: studs.length, M, main: M === 'papier' ? ser.papier.map(a => ({ v: median(a), n: a.length })) : ser.app.map(a => ({ v: median(a), n: a.length })),
     papier: ser.papier.map(a => ({ v: median(a), n: a.length })), app: ser.app.map(a => ({ v: median(a), n: a.length })),
     doneTotal: studs.reduce((a, s) => a + (s.done || []).length, 0),
     recentPaper: median(recent), atGoal: recent.filter(v => v >= 1).length, recentN: recent.length,
@@ -515,31 +519,31 @@ function diagStats() {
 }
 function viewAuswertung() {
   if (!students.length) return '<div class="empty">Noch keine Kinder in dieser Klasse. Unter „Verwalten“ kannst du Demodaten laden.</div>';
-  const cs = classStats(students, sprints), dg = diagStats();
+  const cs = classStats(students, sprints, P()), dg = P() ? diagStats() : null, ML = P() ? 'Papier' : 'App';
   ui.aw = { cs, dg };
   const tile = (n, l) => `<div class="tile"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
-  const wkRows = cs.W.map((w, i) => `<tr><td>${esc(fmt(w))}</td><td class="num">${pct(cs.papier[i].v)}</td><td class="num">${cs.papier[i].n}</td><td class="num">${pct(cs.app[i].v)}</td><td class="num">${cs.app[i].n}</td><td class="num">${cs.done[i]}</td></tr>`).join('');
+  const wkRows = cs.W.map((w, i) => `<tr><td>${esc(fmt(w))}</td>${P() ? `<td class="num">${pct(cs.papier[i].v)}</td><td class="num">${cs.papier[i].n}</td>` : ''}<td class="num">${pct(cs.app[i].v)}</td><td class="num">${cs.app[i].n}</td><td class="num">${cs.done[i]}</td></tr>`).join('');
   return `<div id="aw">
-  <div class="tiles">${tile(cs.n, 'Kinder')}${tile(cs.doneTotal, 'Sätze abgeschlossen')}${tile(pct(cs.recentPaper), 'Papier: Median vom Ziel (14 Tage)')}${tile(cs.atGoal + ' / ' + cs.recentN, 'Kinder auf Zielniveau (Papier)')}${tile(cs.stall, 'Stillstand ≥ 14 Tage')}</div>
+  <div class="tiles">${tile(cs.n, 'Kinder')}${tile(cs.doneTotal, 'Sätze abgeschlossen')}${tile(pct(cs.recentPaper), ML + ': Median vom Ziel (14 Tage)')}${tile(cs.atGoal + ' / ' + cs.recentN, 'Kinder auf Zielniveau (' + ML + ')')}${tile(cs.stall, 'Stillstand ≥ 14 Tage')}</div>
   <div class="grid2">
     <div class="panel"><h3>Entwicklung der Klasse</h3><p class="muted small">Richtige Aufgaben im Verhältnis zum persönlichen Ziel, Median pro Woche. 100 % = Ziel erreicht. App: nur Unterrichtssprints.</p>
-      <div class="legend"><span><i style="background:var(--c-paper)"></i>Papier</span><span><i style="background:var(--c-app)"></i>App</span></div>
+      ${P() ? '<div class="legend"><span><i style="background:var(--c-paper)"></i>Papier</span><span><i style="background:var(--c-app)"></i>App</span></div>' : ''}
       <div class="chart" id="ch-trend"></div>
-      <details class="tbl"><summary>Als Tabelle</summary><div class="scroll"><table><thead><tr><th>Woche ab</th><th class="num">Papier</th><th class="num">Kinder</th><th class="num">App</th><th class="num">Kinder</th><th class="num">Sätze fertig</th></tr></thead><tbody>${wkRows}</tbody></table></div></details></div>
+      <details class="tbl"><summary>Als Tabelle</summary><div class="scroll"><table><thead><tr><th>Woche ab</th>${P() ? '<th class="num">Papier</th><th class="num">Kinder</th>' : ''}<th class="num">App</th><th class="num">Kinder</th><th class="num">Sätze fertig</th></tr></thead><tbody>${wkRows}</tbody></table></div></details></div>
     <div class="panel"><h3>Abgeschlossene Sätze pro Woche</h3><p class="muted small">Wie viele Sätze die Kinder der Klasse in der Woche abgeschlossen haben (Kriterium erreicht, weiter zum nächsten Satz).</p>
       <div class="chart" id="ch-done"></div></div>
   </div>
-  <div class="grid2" style="margin-top:20px">
-    <div class="panel"><h3>Eingangstest und letzter Test</h3>${dg ? `<p class="muted small">Median der Klasse in richtigen Aufgaben pro Minute, ${dg.n} Kinder mit zwei Tests.</p>
+  <div class="${P() ? 'grid2' : ''}" style="margin-top:20px">
+    ${P() ? `<div class="panel"><h3>Eingangstest und letzter Test</h3>${dg ? `<p class="muted small">Median der Klasse in richtigen Aufgaben pro Minute, ${dg.n} Kinder mit zwei Tests.</p>
       <div class="legend"><span><i class="ring"></i>${esc(dg.la)}</span><span><i class="dot" style="background:var(--c-paper)"></i>${esc(dg.lb)}</span></div>
-      <div class="chart short" id="ch-diag"></div>` : '<p class="muted small">Noch keine Kinder mit zwei Testergebnissen (unter „Schüler“ eintragen).</p>'}</div>
+      <div class="chart short" id="ch-diag"></div>` : '<p class="muted small">Noch keine Kinder mit zwei Testergebnissen (unter „Schüler“ eintragen).</p>'}</div>` : ''}
     <div class="panel"><h3>Alle Klassen im Vergleich</h3><div id="cmp"><p class="muted small">Lädt…</p></div></div>
   </div></div>`;
 }
 function drawAuswertung() {
   const a = ui.aw; if (!a || !$('#aw')) return;
   const lbl = a.cs.W.map(w => (+w.slice(8, 10)) + '.' + (+w.slice(5, 7)) + '.');
-  lineChart($('#ch-trend'), lbl, [{ name: 'Papier', col: 'var(--c-paper)', vals: a.cs.papier }, { name: 'App', col: 'var(--c-app)', vals: a.cs.app }], 'Woche ab ');
+  lineChart($('#ch-trend'), lbl, [{ name: 'Papier', col: 'var(--c-paper)', vals: a.cs.papier }, { name: 'App', col: 'var(--c-app)', vals: a.cs.app }].filter(x => a.cs.M === 'papier' || x.name === 'App'), 'Woche ab ');
   barChart($('#ch-done'), lbl, a.cs.done, 'Woche ab ', v => v + (v === 1 ? ' Satz' : ' Sätze'));
   if (a.dg) dumbbell($('#ch-diag'), a.dg);
 }
@@ -622,16 +626,17 @@ async function loadVergleich() {
       const studs = classes.length ? await q(sb.from('students').select('*').in('class_id', classes.map(c => c.id)), 'Vergleich') : [];
       const ids = studs.map(s => s.id);
       const rows = ids.length ? await fetchAll(() => sb.from('sprints').select('student_id,d,set_id,correct,errors,kind,medium,mode,in_class,created_at').in('student_id', ids).gte('d', addDays(today(), -7 * AW_WEEKS - 7)).order('d').order('created_at')) : [];
-      vergleich = classes.map(c => { const st = studs.filter(s => s.class_id === c.id), set = new Set(st.map(s => s.id)); return { c, cs: st.length ? classStats(st, rows.filter(r => set.has(r.student_id))) : null }; });
+      vergleich = classes.map(c => { const st = studs.filter(s => s.class_id === c.id), set = new Set(st.map(s => s.id)); return { c, cs: st.length ? classStats(st, rows.filter(r => set.has(r.student_id)), !!c.paper) : null }; });
     }
     if (!el()) return;
-    const rows = vergleich.filter(x => x.cs).map(({ c, cs }) => `<tr class="${c.id === ui.cls ? 'cur' : ''}"><td><b>${esc(c.name)}</b>${c.is_demo ? ' <span class="chip info">Demo</span>' : ''}</td><td class="num">${cs.n}</td><td class="num">${(cs.doneTotal / cs.n).toFixed(1).replace('.', ',')}</td><td class="num">${pct(cs.recentPaper)}</td><td class="num">${cs.stall}</td><td>${sparkW(cs.papier)}</td></tr>`).join('');
-    el().innerHTML = rows ? `<p class="muted small">Papier, letzte 14 Tage; Verlauf = Median vom Ziel pro Woche (gestrichelt = 100 %).</p><div class="scroll"><table><thead><tr><th>Klasse</th><th class="num">Kinder</th><th class="num">Sätze / Kind</th><th class="num">Vom Ziel</th><th class="num">Stillstand</th><th>Verlauf ${AW_WEEKS} Wochen</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted small">Keine Daten.</p>';
+    const rows = vergleich.filter(x => x.cs).map(({ c, cs }) => `<tr class="${c.id === ui.cls ? 'cur' : ''}"><td><b>${esc(c.name)}</b>${c.is_demo ? ' <span class="chip info">Demo</span>' : ''}</td><td class="num">${cs.n}</td><td class="num">${(cs.doneTotal / cs.n).toFixed(1).replace('.', ',')}</td><td class="num">${pct(cs.recentPaper)} <span class="muted small">${cs.M === 'papier' ? 'Papier' : 'App'}</span></td><td class="num">${cs.stall}</td><td>${sparkW(cs.main)}</td></tr>`).join('');
+    el().innerHTML = rows ? `<p class="muted small">„Vom Ziel“ = Median der letzten 14 Tage (Papier, wenn für die Klasse eingeschaltet, sonst App-Unterrichtssprints). Verlauf = Median vom Ziel pro Woche (gestrichelt = 100 %).</p><div class="scroll"><table><thead><tr><th>Klasse</th><th class="num">Kinder</th><th class="num">Sätze / Kind</th><th class="num">Vom Ziel</th><th class="num">Stillstand</th><th>Verlauf ${AW_WEEKS} Wochen</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted small">Keine Daten.</p>';
   } catch (e) { if (el()) el().innerHTML = '<p class="muted small">Vergleich konnte nicht geladen werden.</p>'; }
 }
 
 /* ---------- Render ---------- */
 function render() {
+  if (ui.view === 'erfassen' && !P()) ui.view = 'klasse';
   renderHeader();
   const main = $('#main');
   if (chartRO) { chartRO.disconnect(); chartRO = null; }
@@ -643,7 +648,7 @@ function render() {
   else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) loadStudentFacts(s); }
   else main.innerHTML = viewErfassen();
 }
-function route() { const h = location.hash.slice(1); ui.view = ['erfassen', 'klasse', 'schueler', 'fakten', 'auswertung', 'verwalten'].includes(h) ? h : 'erfassen'; render(); }
+function route() { const h = location.hash.slice(1); ui.view = ['erfassen', 'klasse', 'schueler', 'fakten', 'auswertung', 'verwalten'].includes(h) ? h : (P() ? 'erfassen' : 'klasse'); render(); }
 
 /* ---------- Ereignisse ---------- */
 function bind() {
@@ -671,6 +676,7 @@ function bind() {
       } catch (err) { t.value = ''; toast(err.message || 'Datei konnte nicht gelesen werden'); }
       return;
     }
+    if (t.dataset.act === 'paper') { const k = classes.find(x => x.id === t.dataset.cid); if (k) { k.paper = t.checked; await q(sb.from('classes').update({ paper: k.paper }).eq('id', k.id), 'Klasse'); render(); toast(k.name + ': Papier ' + (k.paper ? 'eingeschaltet' : 'ausgeblendet')); } return; }
     if (t.dataset.act === 'rencls') { const k = classes.find(x => x.id === t.dataset.cid); if (k && t.value.trim()) { k.name = t.value.trim(); await q(sb.from('classes').update({ name: k.name }).eq('id', k.id), 'Klasse'); renderHeader(); } return; }
     const tr = t.closest('tr[data-sid]'); if (!tr) return;
     const s = stuById(tr.dataset.sid); if (!s) return;
@@ -696,7 +702,7 @@ function bind() {
       if (f === 'code') { v = v.trim(); if (!v) return; }
       const patch = { [f]: v }; if (f === 'set_id' || f === 'stage') patch.since = today();
       try { await updateStudent(s, patch); } catch (err) { return; }
-      if (['write_rate', 'tap_rate', 'goal_paper', 'goal_app'].includes(f)) { tr.querySelector('[data-f=goal_paper]').placeholder = S.goalPaper(s); tr.querySelector('[data-f=goal_app]').placeholder = S.goalApp(s); }
+      if (['write_rate', 'tap_rate', 'goal_paper', 'goal_app'].includes(f)) { const gp = tr.querySelector('[data-f=goal_paper]'); if (gp) gp.placeholder = S.goalPaper(s); tr.querySelector('[data-f=goal_app]').placeholder = S.goalApp(s); }
     }
   });
   main.addEventListener('keydown', e => {

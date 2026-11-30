@@ -138,6 +138,8 @@ alter table public.sprints add column if not exists in_class boolean not null de
 update public.sprints set in_class = true where medium = 'papier' and not in_class;
 -- Demo-Klassen (zum Vorführen) lassen sich mit einem Klick wieder entfernen
 alter table public.classes add column if not exists is_demo boolean not null default false;
+-- Papier-Sprints (Papier erfassen, Papierziele, Papiertests) nur, wenn für die Klasse eingeschaltet
+alter table public.classes add column if not exists paper boolean not null default false;
 -- Automatischer Stufen-/Satzwechsel: Für das Kriterium zählen nur Sprints, die NACH dem letzten
 -- Wechsel gespeichert wurden (id > since_sprint). So zählt kein Sprint doppelt.
 alter table public.students add column if not exists since_sprint bigint not null default 0;
@@ -391,8 +393,8 @@ begin
   if (select count(*) from classes where teacher = uid and is_demo) >= 6 then
     raise exception 'Zu viele Demo-Klassen. Erst „Demodaten entfernen“.' using errcode = '22023';
   end if;
-  insert into classes(teacher, name, is_demo, schedule)
-  values (uid, left(coalesce(p->>'name', 'Demo'), 40), true, coalesce(p->'schedule', '[]'::jsonb)) returning id into cid;
+  insert into classes(teacher, name, is_demo, schedule, paper)
+  values (uid, left(coalesce(p->>'name', 'Demo'), 40), true, coalesce(p->'schedule', '[]'::jsonb), coalesce((p->>'paper')::boolean, false)) returning id into cid;
   for s in select * from jsonb_array_elements(p->'students') loop
     insert into students(class_id, code, grp, write_rate, tap_rate, set_id, stage, since, done, diag, has_pin)
     values (cid, left(s->>'code', 12), coalesce(s->>'grp', 'B'), coalesce((s->>'write_rate')::int, 0), coalesce((s->>'tap_rate')::int, 0),

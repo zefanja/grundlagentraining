@@ -7,7 +7,7 @@ html=html.replace('<script src="config.js"></script>','<script>window.SPRINT_CON
  .replace('<script src="shared.js"></script>',()=>'<script>'+fs.readFileSync(P+'shared.js','utf8')+'</script>');
 const today=new Date().toISOString().slice(0,10);
 const add=(s,n)=>new Date(Date.parse(s)+n*864e5).toISOString().slice(0,10);
-const T={classes:[{id:'c1',name:'6b',join_code:'K7M3QX',created_at:'1'}],
+const T={classes:[{id:'c1',name:'6b',join_code:'K7M3QX',created_at:'1',paper:true}],
  students:[{id:'s1',class_id:'c1',code:'01',grp:'B',write_rate:90,tap_rate:120,goal_paper:0,goal_app:0,set_id:'M5',stage:2,since:add(today,-20),done:[{set:'M4',d:add(today,-21),checks:[]}],diag:[],has_pin:true},
            {id:'s2',class_id:'c1',code:'02',grp:'A',write_rate:0,tap_rate:0,goal_paper:0,goal_app:0,set_id:'A6',stage:1,since:add(today,-3),done:[],diag:[],has_pin:false}],
  sprints:[]};
