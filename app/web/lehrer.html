@@ -154,7 +154,13 @@ function setStatus(t, bad) { const el = $('#status'); el.textContent = t || ''; 
 function ask(msg, ok) { return new Promise(res => { const m = $('#modal'); m.querySelector('p').textContent = msg; const b = m.querySelector('.ok'); b.textContent = ok || 'OK'; m.hidden = false; b.focus(); const done = v => { m.hidden = true; res(v); }; b.onclick = () => done(true); m.querySelector('.no').onclick = () => done(false); }); }
 async function q(p, what) {
   const { data, error } = await p;
-  if (error) { setStatus('Fehler: ' + (what || '') + ' ' + (error.message || ''), true); throw error; }
+  if (error) {
+    // Funktion/Spalte fehlt → Datenbank hat eine ältere Fassung von schema.sql
+    const old = ['PGRST202', 'PGRST204', '42883', '42703'].includes(error.code) || /could not find the (function|.*column)|schema cache/i.test(error.message || '');
+    setStatus(old ? 'Datenbankschema veraltet: supabase/schema.sql im SQL Editor von Supabase erneut ausführen (Daten bleiben erhalten). [' + (error.message || '') + ']'
+                  : 'Fehler: ' + (what || '') + ' ' + (error.message || ''), true);
+    throw error;
+  }
   setStatus('Gespeichert'); return data;
 }
 
