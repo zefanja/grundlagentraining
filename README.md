@@ -10,11 +10,13 @@ Ein Trainingsprogramm, mit dem Schülerinnen und Schüler der Klassen 5–7 ihre
 | [`material/`](material/) | Generator für das Druckmaterial: Eingangstest (Form A/B, Interview, Klassenauswertung), 14 Satzblätter mit Einführungsskripten, 56 Sprintblätter mit Lösungen, Kurvenblatt, Reparaturliste | `pip install -r material/requirements.txt && python material/build.py` → PDFs in `material/out/` |
 | [`legacy/`](legacy/) | Erste Version der Lehrer-App als einzelne HTML-Datei (lief als Artifact auf claude.ai, speichert nur dort oder im Browser) | Nur noch als Referenz |
 
-## Die 14 Sätze
+## Die Sätze
 
 | Addition/Subtraktion | Multiplikation/Division |
 |---|---|
 | A1 +0, +1, +2 · A2 Zehnerfreunde, +10 · A3 Verdoppeln · A4 Fast-Verdoppeln · A5 +9 · A6 Zehnerübergang mit 8 und 7 · A7 Rest | M1 ·0, ·1, ·10 · M2 ·2, ·5 · M3 ·9 · M4 Quadratzahlen · M5 ·4 · M6 ·3 · M7 6·7, 6·8, 7·8 |
+
+Danach folgt **Modul R, Division mit Rest** (nur in der App): R1 : 2, : 5, : 10 · R2 : 9, : 3 · R3 : 4, : 6 · R4 : 7, : 8. Die Kinder tippen zuerst das Ergebnis, die App setzt das „R“ selbst und wartet auf den Rest (`7` `5` `OK` = 7 R 5, ohne Rest nur `7` `OK`). Im Sprint gehen 20 % der Aufgaben ohne Rest auf, dazu kommen 6 von 60 Malaufgaben zur Wiederholung. Den Plan für weitere Module (G Große Zahlen, T Teiler und Vielfache) beschreibt [`docs/satzplan-module-1-3.md`](docs/satzplan-module-1-3.md).
 
 Jeder Satz enthält die ganze Faktenfamilie (Tausch- und Umkehraufgaben). Ein Sprintblatt besteht ab dem dritten Satz aus 50 % aktuellem Satz, 30 % den zwei Sätzen davor und 20 % älteren Sätzen; M-Blätter enthalten zusätzlich 4 Plus-/Minusaufgaben, damit die Kinder die Operation unterscheiden lernen.
 

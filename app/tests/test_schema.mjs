@@ -212,12 +212,21 @@ ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascad
   ok(JSON.stringify(j.student.checks) === '["A1"]' && (await stu()).done[0].checks.length === 3, 'Papier: 28-Tage-Kontrolle bestanden, Satz gefestigt');
   j = await paper(addDaysSql(-1), 41, 0);
   ok(j.student.checks.length === 0, 'nach 3 Kontrollen keine weitere');
-  // letzter Satz M7: fertig, bleibt M7
+  let ee0;
+  // nach M7 geht es mit Modul R weiter
   await db.exec(`update students set set_id = 'M7', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
   await as('authenticated',T1,`select teacher_paper($1,'2026-10-01','T','M7',37,0)`,[a.id]);
   j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-02','T','M7',37,0) j`,[a.id]))[0].j;
   st = await stu();
-  ok(j.student.advanced === 'fertig' && st.set_id === 'M7' && st.done.some(x => x.set === 'M7'), 'M7 abgeschlossen: alle Sätze geschafft');
+  ok(j.student.advanced === 'set' && st.set_id === 'R1' && st.stage === 1 && st.done.some(x => x.set === 'M7'), 'M7 abgeschlossen: weiter mit R1');
+  // letzter Satz R4: fertig, bleibt R4
+  await db.exec(`update students set set_id = 'R4', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
+  await as('authenticated',T1,`select teacher_paper($1,'2026-10-05','T','R4',37,0)`,[a.id]);
+  j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-06','T','R4',37,0) j`,[a.id]))[0].j;
+  st = await stu();
+  ok(j.student.advanced === 'fertig' && st.set_id === 'R4' && st.done.some(x => x.set === 'R4'), 'R4 abgeschlossen: alle Sätze geschafft');
+  ee0 = null; try { await db.exec(`update students set set_id = 'R5' where id = '${a.id}'`); } catch (x) { ee0 = x; }
+  ok(!!ee0, 'Satz R5 gibt es nicht');
   let ee = null; try { await as('authenticated',T2,`select teacher_paper($1,'2026-10-03','T','M7',37,0)`,[a.id]); } catch (x) { ee = x; }
   ok(!!ee, 'andere Lehrkraft kann keine Papierwerte eintragen');
   for (const f of [`_advance('${a.id}', 1)`, `_goal('${a.id}', 'app')`]) { ee = null; try { await as('anon',null,`select ${f}`); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call ' + f.split('(')[0]); }

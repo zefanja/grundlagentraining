@@ -42,7 +42,7 @@ Jeder Satz legt sein Eingabeformat fest, siehe den Abschnitt [Eingabe und Button
 | Format | Eingabe | Beispiel | Tipps pro Aufgabe (mit OK) |
 |---|---|---|---|
 | `zahl` | Zifferntastatur wie bisher | 30 · 7 = 210 | Ziffern + 1 |
-| `rest` | Ziffern, Taste **R**, Ziffern | 47 : 6 = 7 R 5 | ≈ 4 |
+| `rest` | Ziffer, die App setzt das **R** selbst, Ziffer | 47 : 6 = 7 R 5 | ≈ 3 |
 | `janein` | zwei große Buttons | Ist 91 durch 7 teilbar? | 1 |
 
 ### 4. Ziel aus den Tipps pro Aufgabe
@@ -53,7 +53,7 @@ Bisher gilt: Tipptempo ÷ 4, bei rund 2,7 Tipps pro Aufgabe. Allgemein:
 Ziel = Tipptempo ÷ (1,5 × durchschnittliche Tipps pro Aufgabe im Satz)
 ```
 
-Für die A- und M-Sätze ergibt das wieder ÷ 4. Für G5 mit vierstelligen Antworten (1200) sind es etwa ÷ 7, für R-Sätze etwa ÷ 6. Für Ja/Nein-Sätze passt die Formel nicht, die bekommen eine eigene Zählweise (siehe unten).
+Für die A- und M-Sätze ergibt das wieder ÷ 4. Für G5 mit vierstelligen Antworten (1200) sind es etwa ÷ 7. R-Sätze bleiben bei ÷ 4, weil die App das R selbst setzt. Für Ja/Nein-Sätze passt die Formel nicht, die bekommen eine eigene Zählweise (siehe unten).
 
 ---
 
@@ -95,31 +95,37 @@ Die Grundidee für die Kinder: *„Du kennst die Aufgabe schon, nur die Stelle i
 
 Die Grundidee für die Kinder: *„Welche Zahl in der Reihe liegt direkt darunter? Der Abstand ist der Rest.“*
 
-Dividend = Divisor · q + r mit q von 1 bis 9 und r von 0 bis Divisor − 1. Etwa 20 % der Aufgaben gehen ohne Rest auf (R 0), damit die Kinder nicht automatisch einen Rest erwarten. Gespeichert wird **pro Aufgabe**, denn die Menge ist endlich (gut 400 Aufgaben mit Rest).
+> **Umgesetzt** in `app/web/shared.js` (Sätze R1–R4). Die App geht nach M7 automatisch zu R1 weiter.
+
+Dividend = Divisor · q + r mit q von 1 bis 9 und r von 0 bis Divisor − 1. Bei : 10 gibt es nur die Reste 2, 5 und 8, sonst wären zwei Drittel von R1 die leichten Zehneraufgaben. Insgesamt sind es 432 Aufgaben. Im Sprint gehen 20 % der Aufgaben des aktuellen Satzes ohne Rest auf, damit die Kinder nicht automatisch einen Rest erwarten. Dazu kommen 6 von 60 Malaufgaben aus dem 1×1 (Faktoren 2–9), bei denen fällige Fakten zuerst drankommen. Gespeichert wird **pro Aufgabe**.
 
 | Satz | Name | Merksatz | Beispiele | Umfang mit Rest |
 |---|---|---|---|---|
-| **R0** | Vielfaches darunter (Vorübung) | Suche in der Reihe die Zahl direkt darunter. | 47 in der 6er-Reihe → 42; 23 in der 4er-Reihe → 20 | Divisoren 2–9 |
-| **R1** | durch 2, 5, 10 | Gerade oder ungerade; Endziffer 0 oder 5. | 17 : 2 = 8 R 1 · 38 : 5 = 7 R 3 · 64 : 10 = 6 R 4 | 9 + 36 + 81, gezogen werden ≈ 40 |
+| **R1** | durch 2, 5, 10 | Welche Zahl der Reihe liegt direkt darunter? Der Abstand ist der Rest. | 17 : 2 = 8 R 1 · 38 : 5 = 7 R 3 · 62 : 10 = 6 R 2 | 9 + 36 + 27 |
 | **R2** | durch 9 und 3 | Zur 9er-Reihe: 10er-Reihe minus 1. | 50 : 9 = 5 R 5 · 26 : 3 = 8 R 2 | 72 + 18 |
 | **R3** | durch 4 und 6 | Zur 4er-Reihe: Doppeltes der 2er-Reihe. | 35 : 4 = 8 R 3 · 45 : 6 = 7 R 3 | 27 + 45 |
 | **R4** | durch 7 und 8 | Vom Quadrat aus: 7 · 7 = 49, 8 · 8 = 64. | 60 : 7 = 8 R 4 · 70 : 8 = 8 R 6 | 54 + 63 |
 
-**Format:** `rest` (Zifferntastatur mit Taste **R**). Bei R 0 genügt die Eingabe des Quotienten und OK. Die App fragt nicht nach einem Rest, wenn keiner da ist, denn das soll das Kind selbst merken. R0 hat das Format `zahl` und gibt nur das Vielfache ein.
+**Eingabe:** Die Tastatur bleibt unverändert. Nach der ersten Ziffer setzt die App selbst „R“ und wartet auf den Rest: `7` `5` `OK` ergibt 7 R 5. Geht die Aufgabe ohne Rest auf, tippt das Kind `7` `OK` (oder `7` `0` `OK`). Das reicht, denn der Quotient ist immer einstellig und der Rest auch. Gespeichert wird die Antwort als eine Zahl q · 10 + Rest (7 R 5 → 75).
+
+**Vorübung statt Satz R0:** „Welches Vielfache liegt darunter?“ wird nicht als eigener Satz geübt. Es kommt in die Einführung, und die Reparatur zeigt den Rechenweg zu jeder Aufgabe („6 · 7 = 42, bis 47 fehlen 5.“).
 
 **Fehlerarten für die Analyse**
-- Rest ≥ Divisor (47 : 6 = 6 R 11): Das Kind hat das falsche Vielfache genommen. Die Reparatur geht zurück zu R0.
+- Rest zu groß: Das Kind hat das falsche Vielfache genommen. Die Reparatur zeigt den Rechenweg über das richtige Vielfache.
 - Quotient falsch, aber konsistent (Divisor · q + r stimmt nicht): Faktenfehler. Er zählt gegen den M-Fakt.
 
 **Ausblick:** Gemischte Zahlen (17/5 = 3 2/5) sind dieselbe Rechnung in Bruchschreibweise. Das gehört in das spätere Bruch-Modul.
 
 | Satz | Modell | Prüffragen |
 |---|---|---|
-| R0 | 47 in der 6er-Reihe: 42 ist 6 mal 7, 48 ist schon zu groß. Also 42. | 31 in der 4er-Reihe? 59 in der 8er-Reihe? |
-| R1 | 38 durch 5: 35 ist 5 mal 7, bis 38 sind es 3. 7 Rest 3. | 23 : 2? 49 : 5? 70 : 10? |
+| R1 | 38 durch 5: 35 ist 5 mal 7, 40 ist schon zu groß. Bis 38 sind es 3. 7 Rest 3. | 23 : 2? 49 : 5? 70 : 10? |
 | R2 | 50 durch 9: 45 ist 9 mal 5, bis 50 sind es 5. 5 Rest 5. | 30 : 9? 20 : 3? 81 : 9? |
 | R3 | 45 durch 6: 42 ist 6 mal 7, bis 45 sind es 3. 7 Rest 3. | 27 : 4? 50 : 6? 36 : 4? |
 | R4 | 60 durch 7: 56 ist 7 mal 8, bis 60 sind es 4. 8 Rest 4. | 50 : 8? 45 : 7? 64 : 8? |
+
+**Faktenanalyse der Lehrkraft:** eigener Reiter „Division mit Rest“. Jede Zeile ist ein Teiler, jede Spalte ein Ergebnis ohne Rest. Jede Zelle fasst die Aufgaben 42 : 6 bis 47 : 6 zusammen.
+
+**Noch offen:** Satz- und Sprintblätter auf Papier für R (`material/build.py`).
 
 ---
 

@@ -47,7 +47,7 @@ create table if not exists public.students (
   tap_rate    int  not null default 0 check (tap_rate between 0 and 600),    -- Ziffern/min auf der App-Tastatur
   goal_paper  int  not null default 0 check (goal_paper between 0 and 200),  -- 0 = automatisch
   goal_app    int  not null default 0 check (goal_app between 0 and 200),    -- 0 = automatisch
-  set_id      text not null default 'A1' check (set_id ~ '^[AM][1-7]$'),
+  set_id      text not null default 'A1' check (set_id ~ '^([AM][1-7]|R[1-4])$'),
   stage       int  not null default 1 check (stage in (1,2)),
   since       date not null default public.local_today(),
   done        jsonb not null default '[]'::jsonb,   -- [{set,d,checks:[d,...]}]
@@ -103,7 +103,7 @@ create table if not exists public.sprints (
   id         bigint generated always as identity primary key,
   student_id uuid not null references public.students(id) on delete cascade,
   d          date not null default public.local_today(),
-  set_id     text not null check (set_id ~ '^[AME][1-7]$'),
+  set_id     text not null check (set_id ~ '^([AME][1-7]|R[1-4])$'),
   correct    int  not null check (correct between 0 and 600),
   errors     int  not null default 0 check (errors between 0 and 300),
   kind       text not null default 'T' check (kind in ('T','K')),           -- Tagessprint / Kontrollsprint
@@ -161,6 +161,12 @@ create index if not exists fact_memory_due on public.fact_memory(student_id, due
 alter table public.students add column if not exists since_sprint bigint not null default 0;
 update public.students st set since_sprint = coalesce((select max(id) from public.sprints r where r.student_id = st.id and r.d < st.since), 0)
  where since_sprint = 0;
+
+-- Erweiterung v3: Modul R (Division mit Rest, Sätze R1–R4). Bestehende Installationen: Prüfregeln erneuern.
+alter table public.students drop constraint if exists students_set_id_check;
+alter table public.students add constraint students_set_id_check check (set_id ~ '^([AM][1-7]|R[1-4])$');
+alter table public.sprints drop constraint if exists sprints_set_id_check;
+alter table public.sprints add constraint sprints_set_id_check check (set_id ~ '^([AME][1-7]|R[1-4])$');
 
 -- ---------------------------------------------------------------------
 -- Zeilenschutz (RLS): Lehrkräfte sehen nur eigene Klassen
@@ -312,7 +318,7 @@ declare sid uuid := _sid(p_token); spr bigint; n_today int; inc boolean := false
 begin
   if sid is null then return json_build_object('error', 'session'); end if;
   if p_mode not in ('sprint','ueben','tipp') then return json_build_object('error', 'mode'); end if;
-  if p_set !~ '^[AM][1-7]$' then return json_build_object('error', 'set'); end if;
+  if p_set !~ '^([AM][1-7]|R[1-4])$' then return json_build_object('error', 'set'); end if;
   select count(*) into n_today from sprints where student_id = sid and d = local_today() and medium = 'app';
   if n_today >= 80 then return json_build_object('error', 'limit'); end if;
 
@@ -481,7 +487,7 @@ create or replace function public._advance(p_student uuid, p_sprint bigint)
 returns json language plpgsql security definer set search_path = public as $$
 declare
   s students; r sprints; ok_stage boolean := false; res text := null; nxt text; mx bigint;
-  ids text[] := array['A1','A2','A3','A4','A5','A6','A7','M1','M2','M3','M4','M5','M6','M7'];
+  ids text[] := array['A1','A2','A3','A4','A5','A6','A7','M1','M2','M3','M4','M5','M6','M7','R1','R2','R3','R4'];
   steps int[] := array[7,14,28]; dn jsonb := '[]'::jsonb; x jsonb; n int; passed text[] := '{}';
   hit boolean; today date := local_today();
 begin

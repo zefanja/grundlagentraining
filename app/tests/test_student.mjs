@@ -103,4 +103,42 @@ ok(st2.set_id==='M6'&&st2.stage===1&&st2.done.some(x=>x.set==='M5'),'DB: automat
 d2.querySelector('#home').click(); await sleep(400);
 ok(d2.body.textContent.includes('PIN von deiner Karte'),'nach Fertig abgemeldet (gemeinsames Gerät)');
 ok(errs2.length===0,'keine Skriptfehler Teil 2 '+errs2.join('|'));
+
+// ---- Teil 3: Modul R (Division mit Rest), R nach der ersten Ziffer automatisch ----
+const [st3]=await as('authenticated',T1,`insert into students(class_id,code,set_id,stage,tap_rate) values ($1,'R3K','R3',1,120) returning *`,[cls.id]);
+const PIN3=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st3.id]))[0].j.pin;
+const dom3=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#p='+PIN3,pretendToBeVisual:true,beforeParse(w){
+  let clock=0; w.__clock=v=>clock=v; w.__adv=d=>clock+=d; w.performance.now=()=>clock;
+  w.requestAnimationFrame=cb=>setTimeout(()=>cb(clock),5); w.cancelAnimationFrame=id=>clearTimeout(id);
+  w.fetch=async(url,opts)=>{const fn=url.split('/rpc/')[1];const a=JSON.parse(opts.body);const keys=Object.keys(a);
+    const sql=`select public.${fn}(${keys.map((k,i)=>k+'=>$'+(i+1)+(k==='p_attempts'?'::jsonb':'')).join(',')}) j`;
+    const vals=keys.map(k=>k==='p_attempts'?JSON.stringify(a[k]):a[k]);
+    const rows=await as('anon',null,sql,vals); return {ok:true,status:200,json:async()=>rows[0].j};};
+}});
+const w3=dom3.window,d3=w3.document;const errs3=[];w3.addEventListener('error',e=>errs3.push(e.message));
+const press3=k=>{const b=d3.querySelector(`.pad button[data-k="${k}"]`);if(!b)throw new Error('no key '+k+' in '+d3.body.textContent.slice(0,80));b.dispatchEvent(new w3.MouseEvent('pointerdown',{bubbles:true}))};
+await sleep(700);
+ok(d3.body.textContent.includes('Hallo R3K')&&d3.body.textContent.includes('mit Rest'),'R3: Startseite zeigt Satz mit Rest');
+w3.__clock(0); d3.querySelector('#go').click(); await sleep(2700);
+let sawR=false, nRest=0, nMul=0, wrongT=null;
+for(let i=0;i<12;i++){
+  const t=d3.querySelector('#prob').textContent.split(' =')[0], [x,o,y]=t.split(' ');
+  w3.__adv(1500);
+  if(o===':'){ const q=Math.floor(x/y), m=x%y; nRest++;
+    press3(String(q)); if(/R/.test(d3.querySelector('#prob').textContent.split('=')[1])) sawR=true;
+    if(!wrongT){ wrongT=t; press3(String((m+1)%y)); } else if(m) press3(String(m));
+  } else { nMul++; for(const ch of String(x*y)) press3(ch); }
+  press3('ok');
+}
+w3.__adv(60001); await sleep(600);
+ok(sawR,'nach der ersten Ziffer erscheint „R“');
+ok(/11richtig1Fehler/.test(d3.body.textContent.replace(/\s/g,'')),'R-Sprint: 11 richtig, 1 Fehler ('+nRest+' mit Rest, '+nMul+' mal)');
+const wrongLi=d3.querySelector('.wrong li').textContent;
+ok(wrongLi.startsWith(wrongT+' = '),'Reparaturliste zeigt die falsche Aufgabe: '+wrongLi);
+const at3=(await db.query(`select a.fact,a.set_id,a.given,a.ok from attempts a join sprints s on s.id=a.sprint_id where s.student_id=$1 order by a.id`,[st3.id])).rows;
+const okEnc=at3.filter(r=>r.fact.includes(':')&&r.ok).every(r=>{const [x,,y]=r.fact.split(' ');return r.given===Math.floor(x/y)*10+x%y;});
+ok(at3.length===12&&okEnc,'DB: Antwort als q·10+Rest gespeichert '+JSON.stringify(at3.slice(0,3)));
+d3.querySelector('#rep').click(); await sleep(100);
+ok(/fehl(en|t)|kein Rest/.test(d3.body.textContent),'Reparatur zeigt den Rechenweg: '+d3.querySelector('.stage').textContent.replace(/\s+/g,' ').slice(0,80));
+ok(errs3.length===0,'keine Skriptfehler Teil 3 '+errs3.join('|'));
 process.exit();

@@ -40,6 +40,7 @@ label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .timer i{display:block;height:100%;background:var(--teal);transform-origin:left;width:100%}
 .secs{position:absolute;top:14px;right:18px;font-variant-numeric:tabular-nums;color:var(--muted);font-size:15px}
 .prob{font-size:clamp(44px,13vw,64px);font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap}
+.prob.long{font-size:clamp(34px,10.5vw,60px)}
 .ans{min-width:3.2ch;border-bottom:4px solid var(--teal);display:inline-block;text-align:center;color:var(--teal)}
 .ans.empty::after{content:"";display:inline-block;width:3px;height:.9em;background:var(--teal);vertical-align:-.1em;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
@@ -130,6 +131,17 @@ function typeKey(k, max) {
   if (k === 'del') buf = buf.slice(0, -1);
   else if (/^[0-9]$/.test(k) && buf.length < (max || 3)) buf = buf === '0' ? k : buf + k;
 }
+// Aufgabe mit Eingabe. Division mit Rest: nach der ersten Ziffer setzt die App das R selbst (7 → „7 R _“).
+const isRest = f => f.fmt === 'rest';
+const maxLen = f => isRest(f) ? 2 : 3;
+const ansSpan = v => '<span class="ans' + (v ? '' : ' empty') + '">' + S.esc(v) + '</span>';
+function probHTML(f) {
+  if (!isRest(f) || !buf) return S.esc(f.t) + ' = ' + ansSpan(buf);
+  return S.esc(f.t) + ' = <span style="color:var(--teal)">' + S.esc(buf[0]) + ' R</span> ' + ansSpan(buf.slice(1));
+}
+const guess = f => buf === '' ? null : isRest(f) ? +buf[0] * 10 + (buf[1] ? +buf[1] : 0) : +buf;
+const setProb = (el, f) => { el.classList.toggle('long', isRest(f)); el.innerHTML = probHTML(f); };
+const solved = f => S.esc(f.t) + ' = ' + S.esc(S.ansText(f));
 function stopAll() { cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
 
 /* ---------- Offline-Puffer ---------- */
@@ -323,7 +335,7 @@ function viewSprint(counted) {
   const t0 = performance.now();
   app.innerHTML = `<div class="stage"><div class="timer"><i id="tb"></i></div><div class="secs" id="secs">60</div>
     <div class="prob" id="prob"></div><div class="note">Weiß nicht? OK drücken und weiter.</div></div>${padHTML()}`;
-  const draw = () => { $('#prob').innerHTML = S.esc(cur.t) + ' = <span class="ans' + (buf ? '' : ' empty') + '">' + S.esc(buf) + '</span>'; };
+  const draw = () => setProb($('#prob'), cur);
   const next = () => { if (i >= items.length) items = items.concat(S.sprintItems(me.set, 60, null, mem)); cur = items[i]; buf = ''; shown = performance.now(); draw(); };
   const frame = () => {
     const el = performance.now() - t0, left = Math.max(0, SPRINT_MS - el);
@@ -335,13 +347,13 @@ function viewSprint(counted) {
   const finish = () => {
     if (done) return; done = true; stopAll();
     const correct = att.filter(a => a.ok).length, errors = att.length - correct;
-    const wrong = []; att.forEach(a => { if (!a.ok && !wrong.some(w => w.t === a.f)) { const it = items.find(x => x.t === a.f); if (it) wrong.push(it); } });
+    const wrong = []; att.forEach(a => { if (!a.ok && !wrong.some(w => w.t === a.f)) { const it = items.find(x => x.t === a.f && x.s === a.s); if (it) wrong.push(it); } });
     viewResult(correct, errors, wrong, save({ p_mode: 'sprint', p_set: me.set, p_correct: correct, p_errors: errors, p_attempts: att }), !!counted);
   };
   onKey = k => {
     if (done) return;
-    if (k !== 'ok') { typeKey(k, 3); return draw(); }
-    const g = buf === '' ? null : +buf;
+    if (k !== 'ok') { typeKey(k, maxLen(cur)); return draw(); }
+    const g = guess(cur);
     att.push({ f: cur.t, s: cur.s, g, ok: g === cur.r, ms: Math.round(performance.now() - shown) });
     i++; next();
   };
@@ -355,7 +367,7 @@ function viewResult(correct, errors, wrong, saving, inClass) {
       <div class="bar" style="margin-top:14px"><i style="width:${Math.min(100, correct / goal * 100)}%"></i></div>
       <p style="margin:12px 0 0">${hit ? '<b>Ziel erreicht.</b> Stark!' : correct >= goal ? 'Schnell genug, aber noch zu viele Fehler. Genau zählt mehr als schnell.' : 'Noch ' + (goal - correct) + ' bis zum Ziel. Vergleich dich nur mit dir selbst.'}</p>
       <p class="muted" id="sv" style="margin:6px 0 0">Wird gespeichert…</p><div id="adv"></div></div>
-    ${wrong.length ? `<div class="card"><b>Diese Aufgaben reparieren wir jetzt:</b><ul class="wrong">${wrong.map(w => `<li>${S.esc(w.t)} = ${w.r}</li>`).join('')}</ul><button class="big" id="rep">Reparieren</button></div>` : '<div class="card"><b>Keine Fehler.</b></div>'}
+    ${wrong.length ? `<div class="card"><b>Diese Aufgaben reparieren wir jetzt:</b><ul class="wrong">${wrong.map(w => `<li>${solved(w)}</li>`).join('')}</ul><button class="big" id="rep">Reparieren</button></div>` : '<div class="card"><b>Keine Fehler.</b></div>'}
     <button class="big sec" id="home">Fertig</button></div>`;
   saving.then(() => {
     const a = lastAdvance, el = $('#adv'); if (!a || !el) return;
@@ -379,18 +391,18 @@ function viewRepair(list) {
   const step = () => {
     if (!queue.length) return shared() ? logout(false) : viewHome('<b>Reparatur geschafft.</b> Diese Aufgaben kommen im nächsten Sprint wieder.');
     const q = queue.shift();
-    app.innerHTML = `<div class="stage"><div class="bar"><i style="width:${doneN / total * 100}%"></i></div><div class="note">Anschauen und merken</div><div class="show">${S.esc(q.f.t)} = ${q.f.r}</div></div>${padHTML('Weiter')}`;
+    app.innerHTML = `<div class="stage"><div class="bar"><i style="width:${doneN / total * 100}%"></i></div><div class="note">Anschauen und merken</div><div class="show">${solved(q.f)}</div>${isRest(q.f) ? `<div class="note">${S.esc(S.restHint(q.f))}</div>` : ''}</div>${padHTML('Weiter')}`;
     onKey = k => { if (k === 'ok') ask(q); };
     timers.push(setTimeout(() => { if (onKey) ask(q); }, 2200));
   };
   const ask = q => {
     stopAll(); buf = '';
     app.innerHTML = `<div class="stage"><div class="bar"><i style="width:${doneN / total * 100}%"></i></div><div class="note">Jetzt aus dem Kopf</div><div class="prob" id="prob"></div><div class="note" id="fb"></div></div>${padHTML()}`;
-    const draw = () => { $('#prob').innerHTML = S.esc(q.f.t) + ' = <span class="ans' + (buf ? '' : ' empty') + '">' + S.esc(buf) + '</span>'; };
+    const draw = () => setProb($('#prob'), q.f);
     draw();
     onKey = k => {
-      if (k !== 'ok') { typeKey(k, 3); return draw(); }
-      if (+buf === q.f.r && buf !== '') { q.n++; doneN++; $('#prob').classList.add('flash-ok'); onKey = null; if (q.n < 3) queue.splice(Math.min(1, queue.length), 0, q); timers.push(setTimeout(step, 350)); }
+      if (k !== 'ok') { typeKey(k, maxLen(q.f)); return draw(); }
+      if (guess(q.f) === q.f.r) { q.n++; doneN++; $('#prob').classList.add('flash-ok'); onKey = null; if (q.n < 3) queue.splice(Math.min(1, queue.length), 0, q); timers.push(setTimeout(step, 350)); }
       else { $('#prob').classList.remove('flash-bad'); void $('#prob').offsetWidth; $('#prob').classList.add('flash-bad'); onKey = null; timers.push(setTimeout(() => { queue.unshift(q); step(); }, 450)); }
     };
   };
@@ -415,11 +427,11 @@ function viewPractice() {
     const q = queue.shift(); buf = ''; shown = performance.now();
     app.innerHTML = `<div class="stage"><div class="bar"><i style="width:${doneN / total * 100}%"></i></div><div class="note"><span class="set">${S.esc(me.set)}</span> üben · <button class="link" id="stop" style="padding:0;min-height:0">beenden</button></div><div class="prob" id="prob"></div><div class="note" id="fb"></div></div>${padHTML()}`;
     $('#stop').onclick = finish;
-    const draw = () => { $('#prob').innerHTML = S.esc(q.f.t) + ' = <span class="ans' + (buf ? '' : ' empty') + '">' + S.esc(buf) + '</span>'; };
+    const draw = () => setProb($('#prob'), q.f);
     draw();
     onKey = k => {
-      if (k !== 'ok') { typeKey(k, 3); return draw(); }
-      const ms = Math.round(performance.now() - shown), g = buf === '' ? null : +buf, right = g === q.f.r;
+      if (k !== 'ok') { typeKey(k, maxLen(q.f)); return draw(); }
+      const ms = Math.round(performance.now() - shown), g = guess(q.f), right = g === q.f.r;
       att.push({ f: q.f.t, s: q.f.s, g, ok: right, ms });
       if (right && ms < 4000) {
         q.n++; doneN++; onKey = null; $('#prob').classList.add('flash-ok');
@@ -427,8 +439,8 @@ function viewPractice() {
         timers.push(setTimeout(askNext, 300));
       } else {
         onKey = null; doneN -= q.n; q.n = 0;
-        $('#fb').innerHTML = right ? 'Richtig, aber noch zu langsam. Merke:' : 'Merke:';
-        $('#prob').innerHTML = '<span class="show">' + S.esc(q.f.t) + ' = ' + q.f.r + '</span>';
+        $('#fb').innerHTML = (right ? 'Richtig, aber noch zu langsam. Merke:' : 'Merke:') + (isRest(q.f) ? ' ' + S.esc(S.restHint(q.f)) : '');
+        $('#prob').innerHTML = '<span class="show">' + solved(q.f) + '</span>';
         queue.splice(Math.min(queue.length, 2), 0, q);
         timers.push(setTimeout(askNext, 1800));
       }

@@ -16,8 +16,16 @@
     ['M4', 'Quadratzahlen', 'Ankerfakten: auswendig lernen.'],
     ['M5', DOT + '4', 'Doppelt verdoppeln.'],
     ['M6', DOT + '3', 'Mal 2 und einmal mehr.'],
-    ['M7', '6 ' + DOT + ' 7, 6 ' + DOT + ' 8, 7 ' + DOT + ' 8', 'Vom Quadrat aus: eine Reihe mehr.']
+    ['M7', '6 ' + DOT + ' 7, 6 ' + DOT + ' 8, 7 ' + DOT + ' 8', 'Vom Quadrat aus: eine Reihe mehr.'],
+    ['R1', ': 2, : 5, : 10 mit Rest', 'Welche Zahl der Reihe liegt direkt darunter? Der Abstand ist der Rest.'],
+    ['R2', ': 9, : 3 mit Rest', 'Die 9er-Reihe: 10er-Reihe und jedes Mal 1 weniger.'],
+    ['R3', ': 4, : 6 mit Rest', 'Die 4er-Reihe ist das Doppelte der 2er-Reihe.'],
+    ['R4', ': 7, : 8 mit Rest', 'Vom Quadrat aus: 7 ' + DOT + ' 7 = 49, 8 ' + DOT + ' 8 = 64.']
   ];
+  // Division mit Rest: Teiler je Satz. Aufgabe d·q + m : d mit q = 1…9, m = 0…d−1 (bei : 10 nur Rest 2, 5, 8).
+  // Ergebnis als eine Zahl: q·10 + m (7 R 5 → 75), die App setzt das R nach der ersten Ziffer selbst.
+  const R_DIV = { R1: [2, 5, 10], R2: [9, 3], R3: [4, 6], R4: [7, 8] };
+  const R_SET = {}; Object.keys(R_DIV).forEach(sid => R_DIV[sid].forEach(d => { R_SET[d] = sid; }));
   const IDS = SETS.map(s => s[0]);
   const setName = id => (SETS.find(s => s[0] === id) || [id, ''])[1];
   const setHint = id => (SETS.find(s => s[0] === id) || [id, '', ''])[2];
@@ -48,6 +56,7 @@
   const seen = { A: new Set(), M: new Set() };
   IDS.forEach(sid => {
     const tr = sid[0], out = [];
+    if (tr === 'R') { PAIRS[sid] = []; return; }
     candidates(sid).forEach(([a, b]) => {
       const k = Math.min(a, b) + ',' + Math.max(a, b);
       if (!seen[tr].has(k)) { seen[tr].add(k); out.push([Math.min(a, b), Math.max(a, b)]); PAIR_SET[tr + k] = sid; }
@@ -70,13 +79,31 @@
     }
     return F.filter(f => !op || f[0] === op).map(f => ({ t: f[1], r: f[2], s: sid }));
   }
-  const facts = (sid, op) => (PAIRS[sid] || []).flatMap(p => family(sid, p, op));
+  function restFacts(sid) {
+    const F = [];
+    (R_DIV[sid] || []).forEach(d => { for (let q = 1; q <= 9; q++) for (let m = 0; m < d; m++) if (d !== 10 || [0, 2, 5, 8].includes(m)) F.push({ t: (d * q + m) + ' : ' + d, r: q * 10 + m, s: sid, fmt: 'rest' }); });
+    return F;
+  }
+  const facts = (sid, op) => sid[0] === 'R' ? restFacts(sid).filter(f => !op || op === ':') : (PAIRS[sid] || []).flatMap(p => family(sid, p, op));
+  // Antwort als Text: 75 → „7 R 5“, ohne Rest nur „7“
+  const ansText = (f, g) => { const v = g === undefined ? f.r : g; if (v == null) return ''; return f.fmt === 'rest' ? (v % 10 ? Math.floor(v / 10) + ' R ' + (v % 10) : String(Math.floor(v / 10))) : String(v); };
+  // Rechenweg für die Reparatur: „6 · 7 = 42, bis 47 fehlen 5.“ bzw. „…, kein Rest.“
+  function restHint(f) {
+    const m = String(f.t).match(/^(\d+) : (\d+)$/); if (!m || f.fmt !== 'rest') return '';
+    const x = +m[1], d = +m[2], q = Math.floor(x / d), b = d * q;
+    return d + ' ' + DOT + ' ' + q + ' = ' + b + (x > b ? ', bis ' + x + (x - b === 1 ? ' fehlt 1.' : ' fehlen ' + (x - b) + '.') : ', kein Rest.');
+  }
 
   // Text -> Satz und Familie (für die Faktenanalyse)
-  function parseFact(t) {
+  // set: Satz, aus dem die Antwort stammt (nötig, weil z. B. 42 : 6 im M- und im R-Bereich vorkommt)
+  function parseFact(t, set) {
     const m = String(t).match(/^(\d+) (\+|−|·|:) (\d+)$/);
     if (!m) return null;
     const x = +m[1], o = m[2], y = +m[3];
+    if (o === ':' && y && ((set && set[0] === 'R') || x % y)) {
+      const q = Math.floor(x / y);
+      return { op: o, a: y, b: q, rem: x - y * q, track: 'R', set: R_SET[y] || set || null };
+    }
     let a, b, tr;
     if (o === '+') { a = x; b = y; tr = 'A'; }
     else if (o === MINUS) { a = y; b = x - y; tr = 'A'; }
@@ -113,20 +140,24 @@
 
   // Wie auf den Sprintblättern: 50 % Satz, 30 % zwei Sätze davor, 20 % ältere, bei M zusätzlich 4 Plus/Minus pro 60.
   // Mit Gedächtnis (mem, aus FSRS) kommen bei den 30 % und 20 % zuerst die fälligen Fakten dran statt zufälliger.
+  // R-Sätze: im aktuellen Satz 20 % Aufgaben ohne Rest, dazu 6 von 60 Malaufgaben zur Erhaltung (fällige zuerst).
   function sprintItems(sid, n, rnd, mem) {
     n = n || 60;
     const i = IDS.indexOf(sid), tr = sid[0];
     const track = IDS.slice(0, Math.max(i, 0)).filter(x => x[0] === tr);
     const cur = facts(sid), prev = track.slice(-2).flatMap(x => facts(x)), old = track.slice(0, -2).flatMap(x => facts(x));
-    const scr = tr === 'M' ? Math.round(n * 4 / 60) : 0;
-    const w = [[cur, 50], [prev, prev.length ? 30 : 0], [old, old.length ? 20 : 0]];
+    const scr = tr === 'M' ? Math.round(n * 4 / 60) : tr === 'R' ? Math.round(n * 6 / 60) : 0;
+    const w = tr === 'R'
+      ? [[cur.filter(f => f.r % 10), 40], [cur.filter(f => !(f.r % 10)), 10], [prev, prev.length ? 30 : 0], [old, old.length ? 20 : 0]]
+      : [[cur, 50], [prev, prev.length ? 30 : 0], [old, old.length ? 20 : 0]];
+    const nCur = tr === 'R' ? 2 : 1;   // Töpfe des aktuellen Satzes (ohne Gedächtnis-Auswahl)
     const tot = w.reduce((s, x) => s + x[1], 0), m = n - scr;
     const counts = w.map(x => Math.round(m * x[1] / tot)); counts[0] += m - counts.reduce((s, x) => s + x, 0);
     let pools = w.map((x, k) => [x[0], counts[k]]);
-    if (scr) pools.push([IDS.filter(x => x[0] === 'A').flatMap(x => facts(x)), scr]);
+    if (scr) pools.push([tr === 'M' ? IDS.filter(x => x[0] === 'A').flatMap(x => facts(x)) : IDS.filter(x => x[0] === 'M').flatMap(x => facts(x, '*')).filter(f => f.t.split(' ' + DOT + ' ').every(v => v >= 2 && v <= 9)), scr]);
     if (mem && mem.size) {
       // feste Auswahl für Wiederholungs-Töpfe, Mischen der Reihenfolge übernimmt drawSeq
-      pools = pools.map(([pool, k], i) => i === 0 || !pool.length || k <= 0 ? [pool, k] : [takeRanked(byMemory(pool, mem, rnd), k), k]);
+      pools = pools.map(([pool, k], i) => i < nCur || !pool.length || k <= 0 ? [pool, k] : [takeRanked(byMemory(pool, mem, rnd), k), k]);
     }
     return drawSeq(pools, rnd);
   }
@@ -145,5 +176,5 @@
   const fmtDate = s => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][wday(s)] + ' ' + (+s.slice(8, 10)) + '.' + (+s.slice(5, 7)) + '.';
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  g.ST = { DOT, MINUS, SETS, IDS, setName, setHint, nextSet, PAIRS, family, facts, parseFact, shuffle, sprintItems, fsrsR, memMap, byMemory, goalPaper, goalApp, today, dnum, addDays, wday, fmtDate, esc, pad };
+  g.ST = { DOT, MINUS, SETS, IDS, R_DIV, setName, setHint, nextSet, PAIRS, family, facts, ansText, restHint, parseFact, shuffle, sprintItems, fsrsR, memMap, byMemory, goalPaper, goalApp, today, dnum, addDays, wday, fmtDate, esc, pad };
 })(typeof window !== 'undefined' ? window : globalThis);

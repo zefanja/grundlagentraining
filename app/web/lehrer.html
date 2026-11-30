@@ -385,9 +385,9 @@ async function loadStudentFacts(s) {
   } catch (e) { el.textContent = 'Konnte nicht geladen werden.'; }
 }
 function viewFakten() {
-  return `<div class="bar"><div class="seg"><button data-act="op" data-o="M" class="${ui.op === 'M' ? 'on' : ''}">Einmaleins</button><button data-act="op" data-o="A" class="${ui.op === 'A' ? 'on' : ''}">Einspluseins</button></div>
+  return `<div class="bar"><div class="seg"><button data-act="op" data-o="M" class="${ui.op === 'M' ? 'on' : ''}">Einmaleins</button><button data-act="op" data-o="A" class="${ui.op === 'A' ? 'on' : ''}">Einspluseins</button><button data-act="op" data-o="R" class="${ui.op === 'R' ? 'on' : ''}">Division mit Rest</button></div>
     <select id="f-days" aria-label="Zeitraum">${[14, 30, 60, 120].map(d => `<option value="${d}"${d === ui.days ? ' selected' : ''}>letzte ${d} Tage</option>`).join('')}</select>
-    <span class="muted small">Jede Zelle ist eine Faktenfamilie (z. B. 7 · 8, 8 · 7, 56 : 7, 56 : 8). Zahl = typische Antwortzeit in Sekunden, rot = langsam oder fehleranfällig.</span></div>
+    <span class="muted small">${ui.op === 'R' ? 'Zeile = Teiler, Spalte = Ergebnis ohne Rest. Jede Zelle fasst alle Reste zusammen (z. B. 42 : 6 bis 47 : 6).' : 'Jede Zelle ist eine Faktenfamilie (z. B. 7 · 8, 8 · 7, 56 : 7, 56 : 8).'} Zahl = typische Antwortzeit in Sekunden, rot = langsam oder fehleranfällig.</span></div>
     <div class="grid2"><div class="scroll" id="hm">Lädt…</div><div id="worst"></div></div>`;
 }
 async function loadFakten() {
@@ -395,21 +395,25 @@ async function loadFakten() {
   let data = factCache[key];
   if (!data) { try { data = factCache[key] = await q(sb.rpc('teacher_fact_stats', { p_class: ui.cls, p_student: null, p_days: ui.days }), 'Fakten'); } catch (e) { $('#hm').textContent = 'Konnte nicht geladen werden.'; return; } }
   const fam = {};
-  (data || []).forEach(r => { const p = S.parseFact(r.fact); if (!p || p.track !== ui.op) return; const k = p.a + ',' + p.b; const f = fam[k] || (fam[k] = { a: p.a, b: p.b, set: p.set, n: 0, e: 0, msw: 0 }); f.n += r.n; f.e += r.errors; f.msw += r.median_ms * r.n; });
+  const R = ui.op === 'R';
+  (data || []).forEach(r => { const p = S.parseFact(r.fact, r.set_id); if (!p || p.track !== ui.op) return; const k = p.a + ',' + p.b; const f = fam[k] || (fam[k] = { a: p.a, b: p.b, set: p.set, n: 0, e: 0, msw: 0 }); f.n += r.n; f.e += r.errors; f.msw += r.median_ms * r.n; });
   Object.values(fam).forEach(f => { f.ms = f.msw / f.n; f.rate = f.e / f.n; });
-  const cell = (a, b) => fam[Math.min(a, b) + ',' + Math.max(a, b)];
+  const cell = (a, b) => R ? fam[a + ',' + b] : fam[Math.min(a, b) + ',' + Math.max(a, b)];
+  const label = f => R ? `${f.a * f.b}–${f.a * f.b + f.a - 1} : ${f.a}` : `${f.a} ${ui.op === 'M' ? S.DOT : '+'} ${f.b}`;
+  const rowsR = [2, 3, 4, 5, 6, 7, 8, 9, 10], colsR = [1, 2, 3, 4, 5, 6, 7, 8, 9], r11 = Array.from({ length: 11 }, (_, i) => i);
+  const rows = R ? rowsR : r11, cols = R ? colsR : r11;
   const color = f => { if (!f || f.n < 3) return 'var(--soft)'; const bad = Math.min(1, Math.max((f.ms - 1500) / 3000, f.rate * 3)); return `color-mix(in srgb, var(--coral) ${Math.round(bad * 85)}%, var(--ok-soft))`; };
-  let h = '<table class="hm"><thead><tr><th>' + (ui.op === 'M' ? S.DOT : '+') + '</th>' + Array.from({ length: 11 }, (_, i) => `<th>${i}</th>`).join('') + '</tr></thead><tbody>';
-  for (let a = 0; a <= 10; a++) {
+  let h = '<table class="hm"><thead><tr><th>' + (R ? ':' : ui.op === 'M' ? S.DOT : '+') + '</th>' + cols.map(i => `<th>${i}</th>`).join('') + '</tr></thead><tbody>';
+  for (const a of rows) {
     h += `<tr><th>${a}</th>`;
-    for (let b = 0; b <= 10; b++) { const f = cell(a, b); h += `<td style="background:${color(f)}" title="${f ? esc(`${a} ${ui.op === 'M' ? S.DOT : '+'} ${b}: ${f.n} Antworten, ${Math.round(f.rate * 100)} % Fehler, ${(f.ms / 1000).toFixed(1)} s (${f.set})`) : 'keine Daten'}">${f && f.n >= 3 ? (f.ms / 1000).toFixed(1).replace('.', ',') : ''}</td>`; }
+    for (const b of cols) { const f = cell(a, b); h += `<td style="background:${color(f)}" title="${f ? esc(`${label(f)}: ${f.n} Antworten, ${Math.round(f.rate * 100)} % Fehler, ${(f.ms / 1000).toFixed(1)} s (${f.set})`) : 'keine Daten'}">${f && f.n >= 3 ? (f.ms / 1000).toFixed(1).replace('.', ',') : ''}</td>`; }
     h += '</tr>';
   }
   h += '</tbody></table>';
   const worst = Object.values(fam).filter(f => f.n >= 3).sort((x, y) => (y.rate * 3 + y.ms / 3000) - (x.rate * 3 + x.ms / 3000)).slice(0, 12);
   if (!$('#hm')) return;
   $('#hm').innerHTML = Object.keys(fam).length ? h : '<div class="empty">Noch keine App-Antworten in diesem Zeitraum.</div>';
-  $('#worst').innerHTML = worst.length ? `<h3>Schwächste Familien der Klasse</h3><table><thead><tr><th>Familie</th><th>Satz</th><th class="num">Antworten</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${worst.map(f => `<tr><td>${f.a} ${ui.op === 'M' ? S.DOT : '+'} ${f.b}</td><td class="set">${esc(f.set || '')}</td><td class="num">${f.n}</td><td class="num">${Math.round(f.rate * 100)} %</td><td class="num">${(f.ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table><p class="muted small">Gut für die Ausbau-Minute: diese Familien gemeinsam im Chor wiederholen.</p>` : '';
+  $('#worst').innerHTML = worst.length ? `<h3>Schwächste Familien der Klasse</h3><table><thead><tr><th>Familie</th><th>Satz</th><th class="num">Antworten</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${worst.map(f => `<tr><td>${label(f)}</td><td class="set">${esc(f.set || '')}</td><td class="num">${f.n}</td><td class="num">${Math.round(f.rate * 100)} %</td><td class="num">${(f.ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table><p class="muted small">Gut für die Ausbau-Minute: diese Familien gemeinsam im Chor wiederholen.</p>` : '';
 }
 function viewVerwalten() {
   const c = cls();
