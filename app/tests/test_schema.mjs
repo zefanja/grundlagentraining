@@ -29,24 +29,40 @@ ok(st.length===2,'students inserted');
 ok((await as('authenticated',T2,`select * from students`)).length===0,'teacher2 sees no students');
 let e=null; try{ await as('authenticated',T2,`insert into students(class_id,code) values ($1,'x')`,[cls.id]) }catch(x){e=x}
 ok(!!e,'teacher2 cannot insert into foreign class');
-e=null; try{ await as('authenticated',T2,`select teacher_set_pin($1,'1234')`,[st[0].id]) }catch(x){e=x}
+e=null; try{ await as('authenticated',T2,`select teacher_new_pin($1)`,[st[0].id]) }catch(x){e=x}
 ok(!!e,'teacher2 cannot set pin');
 // anon cannot read tables
 e=null; try{ await as('anon',null,`select * from students`) }catch(x){e=x}
 ok(!!e,'anon blocked from students table');
-// set pin
-await as('authenticated',T1,`select teacher_set_pin($1,'4711')`,[st[0].id]);
+// neue PIN: 8 Ziffern, vom Server erzeugt
+const pin1=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st[0].id]))[0].j.pin;
+ok(/^\d{8}$/.test(pin1),'PIN hat 8 Ziffern: '+pin1);
 ok((await as('authenticated',T1,`select has_pin from students where id=$1`,[st[0].id]))[0].has_pin===true,'has_pin set');
-e=null; try{ await as('authenticated',T1,`select * from student_secrets`) }catch(x){e=x}
-ok(!!e,'teacher cannot read pin hashes');
-// login
-let r=(await as('anon',null,`select student_login($1,'01','0000') j`,[cls.join_code.toLowerCase()]))[0].j;
-ok(r.error==='login_failed','wrong pin rejected');
-r=(await as('anon',null,`select student_login($1,'02','0000') j`,[cls.join_code]))[0].j;
-ok(r.error==='no_pin','no pin student');
-r=(await as('anon',null,`select student_login($1,' 01 ','4711') j`,[cls.join_code]))[0].j;
-ok(!!r.token,'login ok');
+for (const t of ['student_secrets','app_secret','login_failures']) {
+  e=null; try{ await as('authenticated',T1,`select * from ${t}`) }catch(x){e=x}
+  ok(!!e,'teacher cannot read '+t);
+  e=null; try{ await as('anon',null,`select * from ${t}`) }catch(x){e=x}
+  ok(!!e,'anon cannot read '+t);
+}
+const raw=(await db.query(`select pin_lookup, pin_hash from student_secrets where student_id=$1`,[st[0].id])).rows[0];
+ok(/^[0-9a-f]{64}$/.test(raw.pin_lookup)&&!raw.pin_lookup.includes(pin1)&&raw.pin_hash===null,'PIN nur als HMAC gespeichert');
+// Login nur mit PIN
+const setIp = async ip => db.exec(`select set_config('request.headers','${JSON.stringify({'x-forwarded-for':ip+', 10.0.0.1'})}',false)`);
+await setIp('203.0.113.5');
+const login = async pin => (await as('anon',null,`select student_login_pin($1) j`,[pin]))[0].j;
+const wrong = pin1==='00000000'?'00000001':'00000000';
+let r=await login(wrong);
+ok(r.error==='login_failed','falsche PIN abgelehnt');
+ok((await login('1234')).error==='format','zu kurze PIN: Formatfehler, zählt nicht');
+r=await login(pin1.slice(0,4)+' '+pin1.slice(4));
+ok(!!r.token,'Login nur mit PIN (Leerzeichen erlaubt)');
 const tok=r.token;
+// zweites Kind: andere PIN, Eindeutigkeit
+const pin2=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st[1].id]))[0].j.pin;
+ok(pin2!==pin1,'PINs verschieden');
+ok((await db.query(`select count(distinct pin_lookup)::int n, count(*)::int m from student_secrets`)).rows[0].n===2,'pin_lookup eindeutig');
+e=null; try{ await db.exec(`update student_secrets set pin_lookup=(select pin_lookup from student_secrets where student_id='${st[0].id}') where student_id='${st[1].id}'`) }catch(x){e=x}
+ok(!!e,'gleiche PIN für zwei Kinder unmöglich (Unique-Index)');
 let s=(await as('anon',null,`select student_state($1) j`,[tok]))[0].j;
 ok(s.code==='01'&&s.set==='A1'&&s.write_rate===90,'state '+JSON.stringify(s).slice(0,90));
 r=(await as('anon',null,`select student_save($1,'sprint','A1',31,2,$2::jsonb) j`,[tok,JSON.stringify([{f:'3 + 4',s:'A4',g:7,ok:true,ms:1200},{f:'8 · 7',s:'M7',g:54,ok:false,ms:4100}])]))[0].j;
@@ -67,21 +83,42 @@ let p=await as('authenticated',T1,`select correct from sprints where medium='pap
 ok(p.length===1&&p[0].correct===33,'paper upsert');
 await as('authenticated',T1,`select teacher_paper($1,'2026-11-25','T','A1',null,null)`,[st[0].id]);
 ok((await as('authenticated',T1,`select * from sprints where medium='papier'`)).length===0,'paper delete');
-// lockout
-for(let i=0;i<5;i++) await as('anon',null,`select student_login($1,'01','9999') j`,[cls.join_code]);
-r=(await as('anon',null,`select student_login($1,'01','4711') j`,[cls.join_code]))[0].j;
-ok(r.error==='locked','locked after 5 fails');
-// reset pin unlocks + kills session
-await as('authenticated',T1,`select teacher_set_pin($1,'1357')`,[st[0].id]);
+// Bremse pro Anschluss: 30 Fehlversuche in 10 Minuten
+const bad = n => { let x; do { x=String(Math.floor(Math.random()*1e8)).padStart(8,'0'); } while (x===pin1||x===pin2); return x; };
+for(let i=0;i<28;i++) await login(bad()); // + 1 Fehlversuch von oben = 29
+ok(!!(await login(pin1)).token,'nach 29 Fehlversuchen noch frei');
+await login(bad());
+ok((await login(pin1)).error==='locked','Anschluss nach 30 Fehlversuchen in 10 min gesperrt');
+await setIp('198.51.100.7');
+ok(!!(await login(pin1)).token,'anderer Anschluss nicht betroffen');
+await db.exec(`update login_failures set at = now() - interval '11 minutes'`);
+await setIp('203.0.113.5');
+ok(!!(await login(pin1)).token,'nach 10 Minuten wieder frei');
+// Tageslimit pro Anschluss (200) und gesamt (2000)
+await db.exec(`insert into login_failures(ip, at) select '203.0.113.5', now() - interval '2 hours' from generate_series(1,200)`);
+ok((await login(pin1)).error==='locked','Tageslimit pro Anschluss (200)');
+await setIp('192.0.2.44');
+ok(!!(await login(pin1)).token,'andere Anschlüsse am selben Tag frei');
+await db.exec(`insert into login_failures(ip, at) select 'x'||g, now() - interval '3 hours' from generate_series(1,2000) g`);
+ok((await login(pin1)).error==='locked','Gesamtlimit (2000 am Tag) sperrt alle');
+await db.exec(`update login_failures set at = now() - interval '25 hours'`);
+ok(!!(await login(pin1)).token,'nach einem Tag wieder frei, alte Einträge gelöscht');
+ok((await db.query(`select count(*)::int n from login_failures`)).rows[0].n===0,'alte Fehlversuche aufgeräumt');
+// neue PIN: alte gilt nicht mehr, Sitzungen beendet
+const pin1b=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st[0].id]))[0].j.pin;
 ok((await as('anon',null,`select student_state($1) j`,[tok]))[0].j.error==='session','old session invalid after pin reset');
-r=(await as('anon',null,`select student_login($1,'01','1357') j`,[cls.join_code]))[0].j;
+ok((await login(pin1)).error==='login_failed'||pin1b===pin1,'alte PIN gilt nicht mehr');
+r=await login(pin1b);
 ok(!!r.token,'login after reset');
 // teacher update student set
 await as('authenticated',T1,`update students set set_id='M4', stage=2 where id=$1`,[st[0].id]);
-e=null; try{ await as('anon',null,`select _sid($1)`,[r.token]) }catch(x){e=x}
-ok(!!e,'anon cannot call _sid');
-e=null; try{ await as('anon',null,`select teacher_set_pin($1,'1111')`,[st[0].id]) }catch(x){e=x}
-ok(!!e,'anon cannot call teacher_set_pin');
+for (const f of [`_sid($1)`, `_pin_lookup('12345678')`, `_client_ip()`]) {
+  e=null; try{ await as('anon',null,`select ${f}`, f.includes('$1')?[r.token]:[]) }catch(x){e=x}
+  ok(!!e,'anon cannot call '+f.split('(')[0]);
+}
+e=null; try{ await as('anon',null,`select teacher_new_pin($1)`,[st[0].id]) }catch(x){e=x}
+ok(!!e,'anon cannot call teacher_new_pin');
+ok((await db.query(`select count(*)::int n from pg_proc where proname in ('student_login','teacher_set_pin')`)).rows[0].n===0,'alte Funktionen entfernt');
 
 // ---- Unterrichtsfenster ----
 const tok2=r.token;

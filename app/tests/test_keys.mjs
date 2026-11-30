@@ -20,7 +20,7 @@ async function student(key) {
   let html = fs.readFileSync(P + 'web/schueler.html', 'utf8');
   html = html.replace('<script src="config.js"></script>', `<script>window.SPRINT_CONFIG={supabaseUrl:"https://x.supabase.co",supabaseAnonKey:${JSON.stringify(key)}}</script>`)
     .replace('<script src="shared.js"></script>', '<script>' + fs.readFileSync(P + 'web/shared.js', 'utf8') + '</script>');
-  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/schueler.html#k=ABCD&c=07&p=2468', pretendToBeVisual: true, beforeParse(w) {
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/schueler.html#p=24681357', pretendToBeVisual: true, beforeParse(w) {
     w.fetch = async (url, opts) => { calls.push({ url, h: hdrs(opts.headers) }); return { ok: true, status: 200, json: async () => ({ ok: false }) }; };
   } });
   await sleep(400);
@@ -29,7 +29,7 @@ async function student(key) {
 }
 for (const [name, key, bearer] of [['publishable', PUB, false], ['anon-JWT', JWT, true]]) {
   const c = await student(key);
-  ok(c.length > 0 && c[0].url.includes('/rest/v1/rpc/student_login'), `Schüler-App (${name}): ruft student_login auf`);
+  ok(c.length > 0 && c[0].url.includes('/rest/v1/rpc/student_login_pin'), `Schüler-App (${name}): ruft student_login_pin auf`);
   ok(c.every((x) => x.h.apikey === key), `Schüler-App (${name}): apikey-Header gesetzt`);
   ok(c.every((x) => bearer ? x.h.authorization === 'Bearer ' + key : !('authorization' in x.h)),
     `Schüler-App (${name}): ${bearer ? 'Bearer-Token mitgesendet' : 'kein Authorization-Header'}`);
