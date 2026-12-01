@@ -378,7 +378,28 @@ async function start() {
   } catch (e) {
     if (!me) { app.innerHTML = '<div class="top"><b>Sattelfest</b></div><div class="body"><div class="err">Keine Verbindung zum Server.</div><button class="big" id="re">Noch einmal</button></div>'; $('#re').onclick = start; return; }
   }
+  if (!me.tap_rate) return viewTippIntro();   // erste Anmeldung: zuerst der Tipptest
   viewHome();
+}
+
+/* ---------- Erste Anmeldung: Tipptest mit Erklärung (Pflicht, solange kein Tipptempo gespeichert ist) ---------- */
+const TIPP_MIN = 10;   // weniger richtige Ziffern in 30 Sekunden: Test nicht ernst genommen, noch einmal
+function viewTippIntro(note) {
+  stopAll();
+  app.innerHTML = `<div class="top"><div><b>Hallo ${S.esc(me.code)}</b><br><small>${S.esc(me.class)}</small></div><button class="link" id="out" style="color:#fff">Abmelden</button></div>
+  <div class="body">
+    ${note ? `<div class="err">${note}</div>` : ''}
+    <div class="card">
+      <h1>Zuerst: der Tipptest</h1>
+      <p>Bevor es losgeht, misst die App einmal, wie schnell du auf dieser Tastatur tippst. Daraus berechnet sie <b>dein persönliches Ziel</b>. So vergleichst du dich nur mit dir selbst.</p>
+      <p><b>So geht’s:</b> 30 Sekunden lang erscheint groß eine Ziffer. Tippe sie unten auf der Tastatur, so schnell du kannst. Dann kommt die nächste.</p>
+      <p class="muted" style="margin-bottom:0">Rechnen musst du nichts, und falsch machen kannst du auch nichts. Tippe einfach zügig und genau.</p>
+      <button class="big" id="tipp">Tipptest starten</button>
+    </div>
+  </div>`;
+  $('#tipp').onclick = () => countdown(viewTipp);
+  $('#out').onclick = () => logout(false);
+  if (shared()) idle = setTimeout(() => logout(false), IDLE_MS);
 }
 
 function chart(rows, goal) {
@@ -430,7 +451,6 @@ function viewHome(note) {
       <div class="fig" style="margin-top:12px"><div><b>${goal}</b><span>Ziel pro Minute</span></div><div><b>${last ? last.correct : '–'}</b><span>letzter Sprint</span></div><div><b>${app_rows.filter(r => r.d === me.today).length}</b><span>Sprints heute</span></div></div>
     </div>
     ${me.window_open ? '<div class="card" style="border:2px solid var(--teal)"><b>Unterrichtssprint ist freigegeben.</b><br><span class="muted">Jetzt zählt dein Sprint für dein Ziel.</span><button class="big" id="cls">Unterrichtssprint starten</button></div>' : ''}
-    ${!me.tap_rate ? '<div class="card"><b>Einmal zuerst: Tipptest (30 Sekunden).</b><br><span class="muted">Damit wird dein Ziel in der App passend zu deinem Tipptempo eingestellt.</span><button class="big" id="tipp">Tipptest starten</button></div>' : ''}
     <button class="big ${me.window_open ? 'sec' : ''}" id="go">Sprint üben · 1 Minute</button>
     ${soloCard()}
     <p class="muted" style="margin:-4px 0 6px;font-size:14px">${soloOn() ? 'Üben hilft. Für dein Ziel zählen der Wertungssprint und der Sprint im Unterricht.' : 'Üben zu Hause hilft. Für dein Ziel zählt nur der Sprint im Unterricht.'}</p>
@@ -608,9 +628,11 @@ function viewTipp() {
   const finish = async () => {
     if (done) return; done = true; stopAll();
     const rate = Math.round(hits * 60000 / TIPP_MS);
+    if (hits < TIPP_MIN) return viewTippIntro(`Das waren nur ${hits} Ziffern. Versuch es noch einmal und tippe so schnell du kannst.`);
+    const first = !me.tap_rate;
     await save({ p_mode: 'tipp', p_set: me.set, p_correct: rate, p_errors: miss, p_attempts: [] });
     me.tap_rate = rate;
-    viewHome(`<b>Tipptest: ${rate} Ziffern pro Minute.</b> Dein Ziel in der App ist jetzt ${S.goalApp(me)} richtige Aufgaben pro Minute.`);
+    viewHome(`<b>Tipptest: ${rate} Ziffern pro Minute.</b> Dein Ziel in der App ist jetzt ${S.goalApp(me)} richtige Aufgaben pro Minute.` + (first ? ' Jetzt kann es losgehen: Übe deinen Satz oder starte einen Sprint.' : ''));
   };
   onKey = k => {
     if (done || !/^[0-9]$/.test(k)) return;
