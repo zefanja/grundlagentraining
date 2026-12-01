@@ -1,4 +1,13 @@
-# Satzplan Erweiterung: Module G, R, T
+# Satzplan Erweiterung: Module G, R, T (und B, D, Q, N)
+
+> **Stand:** Alle Module sind in der App umgesetzt: G, R, T sowie B (Bruch, Dezimal, Prozent), D (Dezimalzahlen und Größen), Q (Quadratzahlen und Potenzen) und N (negative Zahlen). Die Übersicht steht in der README. Dieses Dokument enthält die Planung und Begründungen; Abweichungen sind jeweils markiert.
+>
+> **Stufen nach dem Gedächtnis (alle generativen Sätze):** Jede Aufgabe hat eine Stufe 1–3 innerhalb ihres Schlüssels. Die App nimmt je Schlüssel nur die Aufgaben der Stufe, die zum FSRS-Gedächtnis passt (`levelOf`/`adapt` in `shared.js`):
+> - nie geübt, Stabilität unter 3 Tagen oder Erinnerung unter 85 %: Stufe 1
+> - Stabilität 3–10 Tage: Stufe 2
+> - ab 10 Tagen: Stufe 3
+>
+> Das gilt im Sprint und beim Üben ohne Zeit. Endliche Sätze (R, T3–T6, B1–B3, Q) haben keine Stufen; dort regelt FSRS wie im 1×1 die Reihenfolge.
 
 Entwurf für die drei Module nach den A- und M-Sätzen. Aufbau wie bisher: kleine Sätze mit ganzen Aufgabenfamilien, Sprints mit 50 % aktuellem Satz, 30 % den zwei Sätzen davor und 20 % älteren Sätzen, Reparatur und verteilte Wiederholung.
 

@@ -381,19 +381,29 @@ async function loadStudentFacts(s) {
     const list = (data || []).filter(r => r.n >= 2).map(r => ({ ...r, rate: r.errors / r.n })).sort((a, b) => (b.rate - a.rate) || (b.median_ms - a.median_ms)).slice(0, 10);
     if (!$('#stufacts')) return;
     el.className = '';
-    el.innerHTML = list.length ? `<table><thead><tr><th>Aufgabe</th><th>Satz</th><th class="num">Versuche</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${list.map(r => `<tr><td>${esc(String(r.fact).replace(/^G\d\|/, 'wie '))}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.n}</td><td class="num">${r.errors}</td><td class="num">${(r.median_ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch zu wenige App-Antworten.</p>';
+    el.innerHTML = list.length ? `<table><thead><tr><th>Aufgabe</th><th>Satz</th><th class="num">Versuche</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${list.map(r => `<tr><td>${esc(S.keyLabel(r.fact))}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.n}</td><td class="num">${r.errors}</td><td class="num">${(r.median_ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch zu wenige App-Antworten.</p>';
   } catch (e) { el.textContent = 'Konnte nicht geladen werden.'; }
 }
 function viewFakten() {
-  return `<div class="bar"><div class="seg"><button data-act="op" data-o="M" class="${ui.op === 'M' ? 'on' : ''}">Einmaleins</button><button data-act="op" data-o="A" class="${ui.op === 'A' ? 'on' : ''}">Einspluseins</button><button data-act="op" data-o="R" class="${ui.op === 'R' ? 'on' : ''}">Division mit Rest</button></div>
+  return `<div class="bar"><div class="seg"><button data-act="op" data-o="M" class="${ui.op === 'M' ? 'on' : ''}">Einmaleins</button><button data-act="op" data-o="A" class="${ui.op === 'A' ? 'on' : ''}">Einspluseins</button><button data-act="op" data-o="R" class="${ui.op === 'R' ? 'on' : ''}">Division mit Rest</button><button data-act="op" data-o="X" class="${ui.op === 'X' ? 'on' : ''}">Weitere Module</button></div>
     <select id="f-days" aria-label="Zeitraum">${[14, 30, 60, 120].map(d => `<option value="${d}"${d === ui.days ? ' selected' : ''}>letzte ${d} Tage</option>`).join('')}</select>
-    <span class="muted small">${ui.op === 'R' ? 'Zeile = Teiler, Spalte = Ergebnis ohne Rest. Jede Zelle fasst alle Reste zusammen (z. B. 42 : 6 bis 47 : 6).' : 'Jede Zelle ist eine Faktenfamilie (z. B. 7 · 8, 8 · 7, 56 : 7, 56 : 8).'} Zahl = typische Antwortzeit in Sekunden, rot = langsam oder fehleranfällig.</span></div>
+    <span class="muted small">${ui.op === 'X' ? 'Große Zahlen, Teiler, Brüche, Dezimalzahlen, Potenzen, negative Zahlen: je Zeile ein Aufgabentyp (die Zahlen wechseln). Zuerst die fehleranfälligsten.' : ui.op === 'R' ? 'Zeile = Teiler, Spalte = Ergebnis ohne Rest. Jede Zelle fasst alle Reste zusammen (z. B. 42 : 6 bis 47 : 6).' : 'Jede Zelle ist eine Faktenfamilie (z. B. 7 · 8, 8 · 7, 56 : 7, 56 : 8).'} Zahl = typische Antwortzeit in Sekunden, rot = langsam oder fehleranfällig.</span></div>
     <div class="grid2"><div class="scroll" id="hm">Lädt…</div><div id="worst"></div></div>`;
 }
 async function loadFakten() {
   const key = ui.cls + '|' + ui.days;
   let data = factCache[key];
   if (!data) { try { data = factCache[key] = await q(sb.rpc('teacher_fact_stats', { p_class: ui.cls, p_student: null, p_days: ui.days }), 'Fakten'); } catch (e) { $('#hm').textContent = 'Konnte nicht geladen werden.'; return; } }
+  if (ui.op === 'X') {
+    // Weitere Module: je Schlüssel bzw. Aufgabe, über die Klasse zusammengefasst
+    const agg = {};
+    (data || []).filter(r => !'AMR'.includes(String(r.set_id)[0])).forEach(r => { const k = r.set_id + '|' + r.fact, a = agg[k] || (agg[k] = { fact: r.fact, set: r.set_id, n: 0, e: 0, msw: 0 }); a.n += r.n; a.e += r.errors; a.msw += r.median_ms * r.n; });
+    const list = Object.values(agg).filter(a => a.n >= 3).map(a => ({ ...a, rate: a.e / a.n, ms: a.msw / a.n })).sort((x, y) => (y.rate * 3 + y.ms / 3000) - (x.rate * 3 + x.ms / 3000)).slice(0, 40);
+    if (!$('#hm')) return;
+    $('#hm').innerHTML = list.length ? `<table><thead><tr><th>Aufgabentyp</th><th>Satz</th><th class="num">Antworten</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${list.map(a => `<tr><td>${esc(S.keyLabel(a.fact))}</td><td class="set" title="${esc(S.setName(a.set))}">${esc(a.set)}</td><td class="num">${a.n}</td><td class="num">${Math.round(a.rate * 100)} %</td><td class="num">${(a.ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Noch keine App-Antworten aus diesen Modulen.</div>';
+    $('#worst').innerHTML = '';
+    return;
+  }
   const fam = {};
   const R = ui.op === 'R';
   (data || []).forEach(r => { const p = S.parseFact(r.fact, r.set_id); if (!p || p.track !== ui.op) return; const k = p.a + ',' + p.b; const f = fam[k] || (fam[k] = { a: p.a, b: p.b, set: p.set, n: 0, e: 0, msw: 0 }); f.n += r.n; f.e += r.errors; f.msw += r.median_ms * r.n; });

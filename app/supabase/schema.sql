@@ -13,6 +13,11 @@ create extension if not exists pgcrypto with schema extensions;
 create or replace function public.local_today() returns date
 language sql stable as $$ select (now() at time zone 'Europe/Berlin')::date $$;
 
+-- Alle Sätze in der Reihenfolge des Trainings (wie IDS in web/shared.js; ein Test prüft, dass beide gleich sind)
+create or replace function public._set_ids() returns text[] language sql immutable as $$
+  select array['A1','A2','A3','A4','A5','A6','A7','M1','M2','M3','M4','M5','M6','M7','G1','G2','G3','G4','G5','G6','G7','R1','R2','R3','R4','T1','T2','T3','T4','T5','T6','B1','B2','B3','B4','D1','D2','D3','D4','Q1','Q2','Q3','Q4','N1','N2']
+$$;
+
 -- Klassencode ohne verwechselbare Zeichen (kein 0/O, 1/I/L)
 create or replace function public.gen_join_code() returns text
 language plpgsql volatile set search_path = public, extensions as $$
@@ -47,7 +52,7 @@ create table if not exists public.students (
   tap_rate    int  not null default 0 check (tap_rate between 0 and 600),    -- Ziffern/min auf der App-Tastatur
   goal_paper  int  not null default 0 check (goal_paper between 0 and 200),  -- 0 = automatisch
   goal_app    int  not null default 0 check (goal_app between 0 and 200),    -- 0 = automatisch
-  set_id      text not null default 'A1' check (set_id ~ '^([AMG][1-7]|R[1-4])$'),
+  set_id      text not null default 'A1' check (set_id = any(public._set_ids())),
   stage       int  not null default 1 check (stage in (1,2)),
   since       date not null default public.local_today(),
   done        jsonb not null default '[]'::jsonb,   -- [{set,d,checks:[d,...]}]
@@ -103,7 +108,7 @@ create table if not exists public.sprints (
   id         bigint generated always as identity primary key,
   student_id uuid not null references public.students(id) on delete cascade,
   d          date not null default public.local_today(),
-  set_id     text not null check (set_id ~ '^([AMEG][1-7]|R[1-4])$'),
+  set_id     text not null check (set_id ~ '^E[1-7]$' or set_id = any(public._set_ids())),
   correct    int  not null check (correct between 0 and 600),
   errors     int  not null default 0 check (errors between 0 and 300),
   kind       text not null default 'T' check (kind in ('T','K')),           -- Tagessprint / Kontrollsprint
@@ -162,11 +167,13 @@ alter table public.students add column if not exists since_sprint bigint not nul
 update public.students st set since_sprint = coalesce((select max(id) from public.sprints r where r.student_id = st.id and r.d < st.since), 0)
  where since_sprint = 0;
 
--- Erweiterung v3: Modul G (Große Zahlen, G1–G7) und R (Division mit Rest, R1–R4). Bestehende Installationen: Prüfregeln erneuern.
+-- Erweiterung v3: Module G, R, T, B, D, Q, N (Liste in _set_ids). Bestehende Installationen: Prüfregeln erneuern.
 alter table public.students drop constraint if exists students_set_id_check;
-alter table public.students add constraint students_set_id_check check (set_id ~ '^([AMG][1-7]|R[1-4])$');
+alter table public.students add constraint students_set_id_check check (set_id = any(public._set_ids()));
 alter table public.sprints drop constraint if exists sprints_set_id_check;
-alter table public.sprints add constraint sprints_set_id_check check (set_id ~ '^([AMEG][1-7]|R[1-4])$');
+alter table public.sprints add constraint sprints_set_id_check check (set_id ~ '^E[1-7]$' or set_id = any(public._set_ids()));
+-- Antwort als Text (Kommazahlen, negative Zahlen, Ja/Nein); given bleibt die ganze Zahl, falls es eine ist
+alter table public.attempts add column if not exists given_t text check (length(given_t) <= 12);
 
 -- ---------------------------------------------------------------------
 -- Zeilenschutz (RLS): Lehrkräfte sehen nur eigene Klassen
@@ -318,7 +325,7 @@ declare sid uuid := _sid(p_token); spr bigint; n_today int; inc boolean := false
 begin
   if sid is null then return json_build_object('error', 'session'); end if;
   if p_mode not in ('sprint','ueben','tipp') then return json_build_object('error', 'mode'); end if;
-  if p_set !~ '^([AMG][1-7]|R[1-4])$' then return json_build_object('error', 'set'); end if;
+  if not (p_set = any(_set_ids())) then return json_build_object('error', 'set'); end if;
   select count(*) into n_today from sprints where student_id = sid and d = local_today() and medium = 'app';
   if n_today >= 80 then return json_build_object('error', 'limit'); end if;
 
@@ -336,10 +343,10 @@ begin
   end if;
 
   if jsonb_typeof(p_attempts) = 'array' then
-    insert into attempts(sprint_id, student_id, fact, set_id, given, ok, ms)
-    select spr, sid, left(x.f, 16), left(coalesce(x.s, p_set), 4), x.g, coalesce(x.ok, false),
+    insert into attempts(sprint_id, student_id, fact, set_id, given, given_t, ok, ms)
+    select spr, sid, left(x.f, 16), left(coalesce(x.s, p_set), 4), x.g, left(x.gt, 12), coalesce(x.ok, false),
            least(greatest(coalesce(x.ms, 0), 0), 600000)
-      from (select * from jsonb_to_recordset(p_attempts) as t(f text, s text, g int, ok boolean, ms int) limit 400) x
+      from (select * from jsonb_to_recordset(p_attempts) as t(f text, s text, g int, gt text, ok boolean, ms int) limit 400) x
      where x.f is not null;
   end if;
   if p_mode in ('sprint', 'ueben') then
@@ -442,8 +449,8 @@ begin
         if coalesce(r->>'mode', 'sprint') in ('sprint', 'ueben') then
           perform _fsrs_update(sid, r->'a', 60000.0 / greatest(_goal(sid, 'app', r->>'s'), 1), (r->>'d')::date);
         end if;
-        insert into attempts(sprint_id, student_id, fact, set_id, given, ok, ms, created_at)
-        select spr, sid, left(x->>'f', 16), left(x->>'s', 4), (x->>'g')::int, (x->>'ok')::boolean,
+        insert into attempts(sprint_id, student_id, fact, set_id, given, given_t, ok, ms, created_at)
+        select spr, sid, left(x->>'f', 16), left(x->>'s', 4), (x->>'g')::int, left(x->>'gt', 12), (x->>'ok')::boolean,
                least(greatest((x->>'ms')::int, 0), 600000),
                ((r->>'d')::date + make_interval(hours => 8, mins => coalesce((r->>'t')::int, 0)))::timestamp at time zone 'Europe/Berlin'
           from (select * from jsonb_array_elements(r->'a') limit 200) t(x);
@@ -468,9 +475,7 @@ end $$;
 -- Persönliche Ziele (wie goalPaper/goalApp in shared.js)
 -- App: OK geht von selbst, Ziel = Tipptempo ÷ 3 im 1+1 und 1×1; andere Sätze mit Faktor (SET_FACTOR in shared.js)
 create or replace function public._set_factor(p_set text) returns numeric language sql immutable as $$
-  select case p_set when 'G1' then 0.64 when 'G2' then 0.61 when 'G3' then 0.82 when 'G4' then 0.82
-    when 'G5' then 0.75 when 'G6' then 0.61 when 'G7' then 0.56
-    when 'R1' then 0.82 when 'R2' then 0.82 when 'R3' then 0.82 when 'R4' then 0.82 else 1 end
+  select case p_set when 'G1' then 0.61 when 'G2' then 0.6 when 'G3' then 0.82 when 'G4' then 0.82 when 'G5' then 0.75 when 'G6' then 0.61 when 'G7' then 0.56 when 'R1' then 0.82 when 'R2' then 0.82 when 'R3' then 0.82 when 'R4' then 0.82 when 'T1' then 0.8 when 'T2' then 0.7 when 'T3' then 0.75 when 'T4' then 0.6 when 'T5' then 0.6 when 'T6' then 0.6 when 'B1' then 0.68 when 'B2' then 0.62 when 'B3' then 0.7 when 'B4' then 0.7 when 'D1' then 0.51 when 'D2' then 0.57 when 'D3' then 0.55 when 'D4' then 0.53 when 'Q1' then 0.72 when 'Q2' then 0.72 when 'Q3' then 0.71 when 'Q4' then 0.56 when 'N1' then 0.71 when 'N2' then 0.67 else 1 end
 $$;
 drop function if exists public._goal(uuid, text);
 create or replace function public._goal(p_student uuid, p_medium text, p_set text default null) returns int
@@ -498,7 +503,7 @@ create or replace function public._advance(p_student uuid, p_sprint bigint)
 returns json language plpgsql security definer set search_path = public as $$
 declare
   s students; r sprints; ok_stage boolean := false; res text := null; nxt text; mx bigint;
-  ids text[] := array['A1','A2','A3','A4','A5','A6','A7','M1','M2','M3','M4','M5','M6','M7','G1','G2','G3','G4','G5','G6','G7','R1','R2','R3','R4'];
+  ids text[] := _set_ids();
   steps int[] := array[7,14,28]; dn jsonb := '[]'::jsonb; x jsonb; n int; passed text[] := '{}';
   hit boolean; today date := local_today();
 begin

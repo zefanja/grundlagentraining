@@ -235,19 +235,30 @@ ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascad
     for (const id of S.IDS) {
       const sql = +(await db.query(`select _set_factor($1) f`, [id])).rows[0].f, js = S.SET_FACTOR[id] || 1;
       if (Math.abs(sql - js) > 1e-9) same = false;
-      const F = S.facts(id), taps = F.reduce((t, f) => t + (f.fmt === 'rest' ? 2 : String(f.r).length + (f.hold ? 0.7 : 0)), 0) / F.length;
+      let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+      const F = [0, 1, 2, 3, 4].flatMap(() => S.facts(id, null, rnd));
+      const taps = F.reduce((t, f) => t + (f.fmt === 'janein' ? 1 : f.fmt === 'rest' ? 2 : S.typedLen(f) + (f.hold ? 0.7 : 0)), 0) / F.length;
       const want = id[0] === 'A' || id[0] === 'M' ? 1 : 3 / (taps + 1.65);
-      if (Math.abs(want - js) > 0.03) { fits = false; info.push(id + ' ' + want.toFixed(2)); }
+      // geschätzte Faktoren (Denkaufgaben) dürfen niedriger sein als die Tipp-Formel, nie höher
+      const bad = S.SET_FACTOR_EST.includes(id) ? js > want + 0.03 : Math.abs(want - js) > 0.03;
+      if (bad) { fits = false; info.push(id + ' ' + want.toFixed(2)); }
     }
     ok(same, 'Zielfaktoren gleich in shared.js und schema.sql');
     ok(fits, 'Zielfaktoren passen zu den Tipps pro Aufgabe ' + info.join(', '));
+    const sqlIds = (await db.query(`select _set_ids() a`)).rows[0].a;
+    ok(JSON.stringify(sqlIds) === JSON.stringify(S.IDS), 'Satzliste gleich in shared.js und schema.sql (' + S.IDS.length + ' Sätze)');
   }
-  // letzter Satz R4: fertig, bleibt R4
+  // R4 → T1; letzter Satz N2: fertig, bleibt N2
   await db.exec(`update students set set_id = 'R4', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
   await as('authenticated',T1,`select teacher_paper($1,'2026-10-05','T','R4',37,0)`,[a.id]);
   j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-06','T','R4',37,0) j`,[a.id]))[0].j;
   st = await stu();
-  ok(j.student.advanced === 'fertig' && st.set_id === 'R4' && st.done.some(x => x.set === 'R4'), 'R4 abgeschlossen: alle Sätze geschafft');
+  ok(j.student.advanced === 'set' && st.set_id === 'T1', 'R4 abgeschlossen: weiter mit T1');
+  await db.exec(`update students set set_id = 'N2', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
+  await as('authenticated',T1,`select teacher_paper($1,'2026-10-07','T','N2',37,0)`,[a.id]);
+  j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-08','T','N2',37,0) j`,[a.id]))[0].j;
+  st = await stu();
+  ok(j.student.advanced === 'fertig' && st.set_id === 'N2' && st.done.some(x => x.set === 'N2'), 'N2 abgeschlossen: alle Sätze geschafft');
   ee0 = null; try { await db.exec(`update students set set_id = 'R5' where id = '${a.id}'`); } catch (x) { ee0 = x; }
   ok(!!ee0, 'Satz R5 gibt es nicht');
   let ee = null; try { await as('authenticated',T2,`select teacher_paper($1,'2026-10-03','T','M7',37,0)`,[a.id]); } catch (x) { ee = x; }
