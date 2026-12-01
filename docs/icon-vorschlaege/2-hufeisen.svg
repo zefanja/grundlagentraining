@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0f6e6e"/>
+  <!-- Hufeisen, Öffnung nach oben (Glück, fester Halt) -->
+  <path d="M146 118 V230 C146 340 192 410 256 410 C320 410 366 340 366 230 V118" fill="none" stroke="#fff" stroke-width="74"/>
+  <rect x="104" y="96" width="84" height="40" rx="12" fill="#fff"/>
+  <rect x="324" y="96" width="84" height="40" rx="12" fill="#fff"/>
+  <g fill="#0f6e6e">
+    <ellipse cx="146" cy="180" rx="9" ry="14"/><ellipse cx="148" cy="260" rx="9" ry="14"/><ellipse cx="172" cy="334" rx="9" ry="14" transform="rotate(-30 172 334)"/>
+    <ellipse cx="366" cy="180" rx="9" ry="14"/><ellipse cx="364" cy="260" rx="9" ry="14"/><ellipse cx="340" cy="334" rx="9" ry="14" transform="rotate(30 340 334)"/>
+  </g>
+  <!-- Haken -->
+  <path d="M214 248 L248 284 L302 214" fill="none" stroke="#ff7a63" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

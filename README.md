@@ -1,4 +1,4 @@
-# Grundlagentraining Arithmetik · Klasse 5–7
+# Sattelfest · Rechenfakten für Klasse 5–7
 
 Ein Trainingsprogramm, mit dem Schülerinnen und Schüler der Klassen 5–7 ihre Lücken bei den Grundaufgaben (1+1, 1−1, 1·1, 1:1) schließen: täglich 10 Minuten, kleine Faktensätze, 1-Minuten-Sprints mit Selbstauswertung, Reparatur der Fehler und verteilte Wiederholung. Grundlage sind Facts on Fire (Brian Poncy), Engelmanns Direkte Instruktion, die Atomisierung nach Kris Boulton und Forschung zu gemischtem und verteiltem Üben.
 
