@@ -381,9 +381,12 @@ async function loadStudentFacts(s) {
     const list = (data || []).filter(r => r.n >= 2).map(r => ({ ...r, rate: r.errors / r.n })).sort((a, b) => (b.rate - a.rate) || (b.median_ms - a.median_ms)).slice(0, 10);
     if (!$('#stufacts')) return;
     el.className = '';
-    el.innerHTML = list.length ? `<table><thead><tr><th>Aufgabe</th><th>Satz</th><th class="num">Versuche</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${list.map(r => `<tr><td>${esc(S.keyLabel(r.fact))}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.n}</td><td class="num">${r.errors}</td><td class="num">${(r.median_ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch zu wenige App-Antworten.</p>';
+    el.innerHTML = list.length ? `<table><thead><tr><th>Aufgabe</th><th>Satz</th><th class="num">Versuche</th><th class="num">Fehler</th><th>Art</th><th class="num">typ. Zeit</th></tr></thead><tbody>${list.map(r => `<tr><td>${esc(S.keyLabel(r.fact))}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.n}</td><td class="num">${r.errors}</td><td class="small">${esc(errKinds(r))}</td><td class="num">${(r.median_ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table>` : '<p class="muted small">Noch zu wenige App-Antworten.</p>';
   } catch (e) { el.textContent = 'Konnte nicht geladen werden.'; }
 }
+// Fehlerarten (Aufbaumodule): Faktenfehler = Grundaufgabe falsch, Stellenwertfehler = Ziffern stimmen, Stelle/Komma nicht
+const errKinds = r => { const p = []; if (r.e_fakt) p.push(r.e_fakt + ' Fakt'); if (r.e_stelle) p.push(r.e_stelle + ' Stelle'); if (r.e_vz) p.push(r.e_vz + ' Vorzeichen'); return p.join(' · '); };
+const ERR_NOTE = '<b>Faktenfehler</b>: Die Grundaufgabe stimmt nicht (47 + 8 → 54, 30 · 7 → 240). Sie zählen auch bei der Grundaufgabe und kommen dort öfter dran; nacharbeiten im 1+1 bzw. 1×1. <b>Stellenwertfehler</b>: Die Ziffern stimmen, Stelle oder Komma nicht (30 · 7 → 2100, 0,4 · 0,2 → 0,8, 3,5 · 100 → 35); nacharbeiten an der Stellenwerttafel. <b>Vorzeichenfehler</b>: Betrag richtig, Vorzeichen falsch. <b>Andere</b>: Aufgaben ohne Grundaufgabe (z. B. Ergänzen, kgV, Brüche) und Ja/Nein.';
 function viewFakten() {
   return `<div class="bar"><div class="seg"><button data-act="op" data-o="M" class="${ui.op === 'M' ? 'on' : ''}">Einmaleins</button><button data-act="op" data-o="A" class="${ui.op === 'A' ? 'on' : ''}">Einspluseins</button><button data-act="op" data-o="R" class="${ui.op === 'R' ? 'on' : ''}">Division mit Rest</button><button data-act="op" data-o="X" class="${ui.op === 'X' ? 'on' : ''}">Weitere Module</button></div>
     <select id="f-days" aria-label="Zeitraum">${[14, 30, 60, 120].map(d => `<option value="${d}"${d === ui.days ? ' selected' : ''}>letzte ${d} Tage</option>`).join('')}</select>
@@ -397,11 +400,20 @@ async function loadFakten() {
   if (ui.op === 'X') {
     // Weitere Module: je Schlüssel bzw. Aufgabe, über die Klasse zusammengefasst
     const agg = {};
-    (data || []).filter(r => !'AMR'.includes(String(r.set_id)[0])).forEach(r => { const k = r.set_id + '|' + r.fact, a = agg[k] || (agg[k] = { fact: r.fact, set: r.set_id, n: 0, e: 0, msw: 0 }); a.n += r.n; a.e += r.errors; a.msw += r.median_ms * r.n; });
+    const mods = {};
+    (data || []).filter(r => !'AMR'.includes(String(r.set_id)[0])).forEach(r => {
+      const k = r.set_id + '|' + r.fact, a = agg[k] || (agg[k] = { fact: r.fact, set: r.set_id, n: 0, e: 0, msw: 0, f: 0, st: 0, vz: 0 });
+      a.n += r.n; a.e += r.errors; a.msw += r.median_ms * r.n; a.f += r.e_fakt || 0; a.st += r.e_stelle || 0; a.vz += r.e_vz || 0;
+      const m = mods[r.set_id[0]] || (mods[r.set_id[0]] = { e: 0, f: 0, st: 0, vz: 0 }); m.e += r.errors; m.f += r.e_fakt || 0; m.st += r.e_stelle || 0; m.vz += r.e_vz || 0;
+    });
     const list = Object.values(agg).filter(a => a.n >= 3).map(a => ({ ...a, rate: a.e / a.n, ms: a.msw / a.n })).sort((x, y) => (y.rate * 3 + y.ms / 3000) - (x.rate * 3 + x.ms / 3000)).slice(0, 40);
     if (!$('#hm')) return;
-    $('#hm').innerHTML = list.length ? `<table><thead><tr><th>Aufgabentyp</th><th>Satz</th><th class="num">Antworten</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${list.map(a => `<tr><td>${esc(S.keyLabel(a.fact))}</td><td class="set" title="${esc(S.setName(a.set))}">${esc(a.set)}</td><td class="num">${a.n}</td><td class="num">${Math.round(a.rate * 100)} %</td><td class="num">${(a.ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Noch keine App-Antworten aus diesen Modulen.</div>';
-    $('#worst').innerHTML = '';
+    $('#hm').innerHTML = list.length ? `<table><thead><tr><th>Aufgabentyp</th><th>Satz</th><th class="num">Antworten</th><th class="num">Fehler</th><th class="num" title="Grundaufgabe falsch">Fakt</th><th class="num" title="Ziffern richtig, Stelle oder Komma falsch">Stelle</th><th class="num" title="Betrag richtig, Vorzeichen falsch">Vorz.</th><th class="num">typ. Zeit</th></tr></thead><tbody>${list.map(a => `<tr><td>${esc(S.keyLabel(a.fact))}</td><td class="set" title="${esc(S.setName(a.set))}">${esc(a.set)}</td><td class="num">${a.n}</td><td class="num">${Math.round(a.rate * 100)} %</td><td class="num">${a.f || ''}</td><td class="num">${a.st || ''}</td><td class="num">${a.vz || ''}</td><td class="num">${(a.ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Noch keine App-Antworten aus diesen Modulen.</div>';
+    // Fehlerarten je Modul: Wo liegt das Problem, bei der Grundaufgabe oder beim Stellenwert?
+    const NAMES = { G: 'Große Zahlen', T: 'Teiler', B: 'Brüche', D: 'Dezimalzahlen', Q: 'Potenzen', N: 'Negative Zahlen' };
+    const pct = (x, t) => t ? ' <span class="muted small">' + Math.round(x / t * 100) + ' %</span>' : '';
+    const mrows = Object.keys(mods).filter(k => mods[k].e).sort().map(k => { const m = mods[k], o = m.e - m.f - m.st - m.vz; return `<tr><td>${esc(k)} ${esc(NAMES[k] || '')}</td><td class="num">${m.e}</td><td class="num">${m.f}${pct(m.f, m.e)}</td><td class="num">${m.st}${pct(m.st, m.e)}</td><td class="num">${m.vz}${pct(m.vz, m.e)}</td><td class="num">${o}${pct(o, m.e)}</td></tr>`; }).join('');
+    $('#worst').innerHTML = mrows ? `<h3>Fehlerarten je Modul</h3><table id="errkinds"><thead><tr><th>Modul</th><th class="num">Fehler</th><th class="num">Fakt</th><th class="num">Stelle</th><th class="num">Vorz.</th><th class="num">andere</th></tr></thead><tbody>${mrows}</tbody></table><p class="muted small">${ERR_NOTE}</p>` : '';
     return;
   }
   const fam = {};

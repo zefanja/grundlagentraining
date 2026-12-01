@@ -327,16 +327,17 @@
     });
     return out;
   }
-  // Fehlerart (nur bei Aufgaben mit Grundaufgabe):
+  // Fehlerart einer falschen Zahl-Antwort in den Aufbaumodulen (wird mit jeder Antwort gespeichert):
   //   vorzeichen: Betrag stimmt (−3 · 4 → 12)
-  //   stelle: ohne Komma, Vorzeichen und Rand-Nullen stimmen die Ziffern (30 · 7 → 2100, 0,4 · 0,2 → 0,8)
+  //   stelle: ohne Komma, Vorzeichen und Rand-Nullen stimmen die Ziffern (30 · 7 → 2100, 0,4 · 0,2 → 0,8, 3,5 · 100 → 35)
   //   fakt: die Grundaufgabe stimmt nicht (30 · 7 → 240; 47 + 8 → 54); zählt zusätzlich bei der Grundaufgabe
+  //   null: keine Antwort, Ja/Nein, Rest, 1+1/1×1 oder ohne Grundaufgabe und nicht als Stellenfehler erkennbar
   function gError(f, g) {
-    if (!f.base || g == null || Math.abs(g - f.r) < 1e-9) return null;
+    if (g == null || typeof g !== 'number' || f.fmt || f.r == null || Math.abs(g - f.r) < 1e-9 || !GEN[f.s]) return null;
     if (f.s === 'G3') return g % 10 === f.r % 10 ? 'stelle' : 'fakt';
     if (Math.abs(Math.abs(g) - Math.abs(f.r)) < 1e-9) return 'vorzeichen';
     const dg = v => String(r6(Math.abs(v))).replace('.', '').replace(/^0+/, '').replace(/0+$/, '') || '0';
-    return dg(g) === dg(f.r) ? 'stelle' : 'fakt';
+    return dg(g) === dg(f.r) ? 'stelle' : f.base ? 'fakt' : null;
   }
   const facts = (sid, op, rnd) => sid[0] === 'R' ? restFacts(sid).filter(f => !op || op === ':') : GEN[sid] ? genFacts(sid, rnd) : (PAIRS[sid] || []).flatMap(p => family(sid, p, op));
   // Lesbarer Name für einen Gedächtnis-Schlüssel (Lehrer-App)
