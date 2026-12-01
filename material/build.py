@@ -416,6 +416,186 @@ def eingang_pdf(path):
     footer(c, 'Eingangstest · Klassenauswertung'); c.showPage()
     c.save()
 
+# ---------------- Aufbaumodule mit festen Aufgaben (R, T3–T6, B1–B3, Q) ----------------
+# Die Aufgaben kommen aus app/web/shared.js (gleiche Quelle wie die App), Node muss installiert sein.
+# Generative Sätze (G, T1, T2, B4, D, N) würfeln ihre Zahlen in der App neu und haben keine Papierblätter.
+import json, subprocess
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+JS_EXPORT = r"""
+require(process.argv[1]); const S = globalThis.ST;
+const out = S.IDS.filter(id => !'AM'.includes(id[0])).map(id => ({ id, name: S.setName(id), hint: S.setHint(id),
+  facts: S.facts(id) })).filter(x => x.facts.length && x.facts.every(f => !f.lv))
+  .map(x => ({ id: x.id, name: x.name, hint: x.hint, facts: x.facts.map(f => ({ t: f.t, a: S.ansText(f), fmt: f.fmt || '', why: f.why || '' })) }));
+console.log(JSON.stringify(out));
+"""
+def ext_sets():
+    js = os.path.join(ROOT, 'app', 'web', 'shared.js')
+    data = json.loads(subprocess.check_output(['node', '-e', JS_EXPORT, js]).decode())
+    return [(x['id'], x['name'], x['hint'], [(f['t'], f['a'], x['id'], f['fmt']) for f in x['facts']]) for x in data]
+
+EXT_SCRIPT = {   # Beispiel auf dem Satzblatt, Modell und Testfragen für die Einführung
+    'R1': ('38 : 5 = 7 R 3, denn 5 · 7 = 35.', '38 durch 5: 35 ist 5 mal 7, 40 ist zu groß. Bis 38 sind es 3. 7 Rest 3.', '23 : 2? 49 : 5? 62 : 10?'),
+    'R2': ('50 : 9 = 5 R 5, denn 9 · 5 = 45.', '50 durch 9: 45 ist 9 mal 5, bis 50 sind es 5. 5 Rest 5.', '30 : 9? 20 : 3? 81 : 9?'),
+    'R3': ('45 : 6 = 7 R 3, denn 6 · 7 = 42.', '45 durch 6: 42 ist 6 mal 7, bis 45 sind es 3. 7 Rest 3.', '27 : 4? 50 : 6? 36 : 4?'),
+    'R4': ('60 : 7 = 8 R 4, denn 7 · 8 = 56.', '60 durch 7: 56 ist 7 mal 8, bis 60 sind es 4. 8 Rest 4.', '50 : 8? 45 : 7? 64 : 8?'),
+    'T3': ('84 : 7 = 70 : 7 + 14 : 7 = 12.', '84 durch 7: 70 durch 7 ist 10, 14 durch 7 ist 2, zusammen 12.', '96 = 8 · ▢? 72 : 3? 75 : 5?'),
+    'T4': ('91 = 7 · 13, also keine Primzahl.', '91: durch 2 nein, durch 3 nein, durch 5 nein, durch 7 ja: 7 mal 13. Keine Primzahl.', '51? 53? 87?'),
+    'T5': ('kgV(6, 8): 8, 16, 24. 24 geht durch 6.', 'kgV von 6 und 8: 8, 16, 24. 24 geht durch 6. Also 24.', 'kgV(4, 6)? kgV(9, 12)?'),
+    'T6': ('ggT(12, 18) = 6.', 'ggT von 12 und 18: 6 steckt in beiden, größer geht nicht. Also 6.', 'ggT(16, 24)? ggT(15, 25)?'),
+    'B1': ('3/4 = 0,75 und 0,3 = 3/10.', 'Drei Viertel ist 0,75. 0,3 ist drei Zehntel.', '1/4? 0,7 = ▢/10? 1/2?'),
+    'B2': ('1/8 = 0,125 und 0,6 = 3/5.', 'Ein Fünftel ist 0,2, also sind drei Fünftel 0,6. Ein Achtel ist 0,125.', '2/5? 3/8? 1/20?'),
+    'B3': ('1/4 = 25 % und 0,35 = 35 %.', 'Ein Viertel sind 25 Prozent. 0,35 sind 35 Prozent.', '1/5 = ▢ %? 75 % = ▢/4? 0,08 = ▢ %?'),
+    'Q1': ('13² = 169, also √169 = 13.', '13 hoch 2 ist 13 mal 13: 169. Die Wurzel aus 169 ist 13.', '12²? √196? 15²?'),
+    'Q2': ('16² = 256, also √256 = 16.', '16 hoch 2 ist 256. Die Wurzel aus 256 ist 16.', '18²? √361? 25²?'),
+    'Q3': ('2⁵ = 32 und 4³ = 64.', '2 hoch 5 ist 2 mal 2 mal 2 mal 2 mal 2: 32. 4 hoch 3 ist 64.', '2⁶? 3³? 2¹⁰?'),
+    'Q4': ('10⁴ = 10000: vier Nullen.', '10 hoch 4 ist eine 1 mit vier Nullen: 10000.', '10³? 10 hoch ▢ = 100000?'),
+}
+
+def show(t, a, fmt=''):
+    """Aufgabe mit Lösung als Text: 37 + 63 = 100, Primzahl: 91? Nein, 47 : 6 = 7 R 5"""
+    if fmt == 'janein': return f'{t} {a}'
+    if '▢' in t: return t.replace('▢', a)
+    return f'{t} = {a}'
+
+def ext_cols(items):
+    """4 Spalten, wenn die längste Aufgabe mit Lösung in eine Viertelzeile passt, sonst 3."""
+    cw = (W - 2 * M - 24 * mm) / 4
+    return 4 if max(pdfmetrics.stringWidth(show(t, a, fmt) + '  ', 'SansB', 14) for t, a, _, fmt in items) < cw * 0.95 else 3
+
+def ext_sprint_items(ext, i, variant, n=60):
+    """Wie sprint_items: 50 % Satz, 30 % die zwei Sätze davor, 20 % ältere (nur Sätze mit festen Aufgaben
+    desselben Moduls). R wie in der App: 20 % ohne Rest, dazu 6 Malaufgaben (Faktoren 2–9) zur Erhaltung."""
+    sid, _, _, cur = ext[i]
+    rnd = random.Random(f'{sid}-{variant}')
+    track = [x for x in ext[:i] if x[0][0] == sid[0]]
+    prev = [f for x in track[-2:] for f in x[3]]; old = [f for x in track[:-2] for f in x[3]]
+    scr = 6 if sid[0] == 'R' else 0
+    if sid[0] == 'R':
+        w = [([f for f in cur if ' R ' in f[1]], 40), ([f for f in cur if ' R ' not in f[1]], 10), (prev, 30 if prev else 0), (old, 20 if old else 0)]
+    else:
+        w = [(cur, 50), (prev, 30 if prev else 0), (old, 20 if old else 0)]
+    tot = sum(k for _, k in w); m = n - scr
+    counts = [round(m * k / tot) for _, k in w]; counts[0] += m - sum(counts)
+    pools = [(p, c) for (p, _), c in zip(w, counts)]
+    if scr:
+        mal = [(t, str(r), s, '') for x in IDS if x[0] == 'M' for t, r, s in facts(x, '*')
+               if all(2 <= int(v) <= 9 for v in t.split(f' {DOT} '))]
+        pools.append((mal, scr))
+    return draw_seq(pools, n, rnd)
+
+def ext_mix_note(ext, i):
+    sid = ext[i][0]; track = [x for x in ext[:i] if x[0][0] == sid[0]]
+    r = ', 20 % ohne Rest, plus 6 Malaufgaben' if sid[0] == 'R' else ''
+    if not track: return 'nur dieser Satz' + r
+    if len(track) <= 2: return 'etwa 60 % dieser Satz, 40 % die Sätze davor' + r
+    return '50 % dieser Satz, 30 % die zwei Sätze davor, 20 % ältere' + r
+
+def ext_grid(c, items, top, bottom, cols, rows, size, solution=False):
+    """Wie grid, aber für ▢-Aufgaben (Lücke in der Aufgabe) und Ja/Nein (J oder N einkreisen)."""
+    left, right = M + 10 * mm, W - M - (14 * mm if solution else 0)
+    cw = (right - left) / cols; rh = (top - bottom) / rows
+    cum = 0
+    for r in range(rows):
+        y = top - (r + 0.68) * rh
+        c.setFont('Sans', 8); c.setFillColor(GREY); c.drawRightString(M + 4 * mm, y + 1, str(r + 1))
+        if r % 2 == 0:
+            c.setFillColor(SOFT); c.rect(left - 2 * mm, top - (r + 1) * rh + 1, right - left + 2 * mm, rh - 2, stroke=0, fill=1)
+        for k in range(cols):
+            idx = r * cols + k
+            if idx >= len(items): continue
+            t, a, sid, fmt = items[idx]
+            x = left + k * cw; ex = x + cw * 0.58
+            c.setFillColor(black); c.setFont('Sans', size)
+            if '▢' in t:
+                pre, post = t.split('▢', 1); xx = x + 1 * mm
+                c.drawString(xx, y, pre); xx += c.stringWidth(pre, 'Sans', size)
+                if solution:
+                    c.setFont('SansB', size); c.setFillColor(TEAL); c.drawString(xx, y, a); xx += c.stringWidth(a, 'SansB', size)
+                    c.setFont('Sans', size); c.setFillColor(black)
+                else:
+                    c.setStrokeColor(LINE); c.line(xx + 0.5 * mm, y - 2, xx + 11 * mm, y - 2); xx += 12 * mm
+                c.drawString(xx, y, post)
+            elif fmt == 'janein':
+                c.drawRightString(ex, y, t)
+                if solution: c.setFont('SansB', size); c.setFillColor(TEAL); c.drawString(ex + 2 * mm, y, a)
+                else: c.setFillColor(GREY); c.drawString(ex + 3 * mm, y, 'J    N')
+            else:
+                c.drawRightString(ex, y, t + ' =')
+                if solution: c.setFont('SansB', size); c.setFillColor(TEAL); c.drawString(ex + 2 * mm, y, a)
+                else: c.setStrokeColor(LINE); c.line(ex + 2 * mm, y - 2, x + cw - 4 * mm, y - 2)
+            if solution: cum += 1
+        if solution:
+            c.setFont('Sans', 8); c.setFillColor(GREY); c.drawRightString(W - M, y, f'bis hier {cum}')
+    c.setFillColor(black)
+
+def ext_sprint_pdf(path, ext):
+    c = canvas.Canvas(path, pagesize=A4); c.setTitle('Sprintblätter Aufbaumodule')
+    for i, (sid, name, _, _) in enumerate(ext):
+        for v in range(1, 5):
+            items = ext_sprint_items(ext, i, v)
+            cols = ext_cols(items); rows = 60 // cols
+            for sol in (False, True):
+                header(c, ('Lösung · ' if sol else 'Sprint · ') + f'Satz {sid}', f'{name} · Variante {v}',
+                       'Rechts: Anzahl der Aufgaben bis zum Zeilenende.' if sol else None)
+                if not sol:
+                    fields(c, H - 33 * mm)
+                    yn = any(f[3] == 'janein' for f in items)
+                    para(c, (f'1 Minute, Zeile für Zeile. Ja/Nein: J oder N einkreisen. Auswerten: letzte Zeile × {cols}, minus Fehler und Lücken; falsche Ja/Nein-Antworten zusätzlich abziehen.' if yn else
+                             f'1 Minute. Zeile für Zeile von links nach rechts. Bei einer Aufgabe nicht hängen bleiben, sondern weiter. Auswerten: letzte bearbeitete Zeile × {cols}, minus Fehler und Lücken.'),
+                         M, H - 41 * mm, W - 2 * M, size=9.5, color=GREY)
+                ext_grid(c, items, H - 46 * mm, 32 * mm, cols, rows, 13 if cols == 3 else 14, solution=sol)
+                if not sol:
+                    c.setStrokeColor(TEAL); c.setLineWidth(1); c.roundRect(M, 14 * mm, W - 2 * M, 13 * mm, 3 * mm)
+                    c.setFont('SansB', 11); c.setFillColor(TEAL)
+                    for x, lab in zip([M + 5 * mm, M + 65 * mm, M + 115 * mm], ['Richtige Aufgaben: ______', 'Fehler: ____', 'Mein Ziel: ______']):
+                        c.drawString(x, 19 * mm, lab)
+                    c.setFillColor(black)
+                footer(c, f'Satz {sid} · Variante {v}' + (' · Lösung' if sol else '') + ' · ' + ext_mix_note(ext, i))
+                c.showPage()
+    c.save()
+
+def ext_satz_pdf(path, ext):
+    c = canvas.Canvas(path, pagesize=A4); c.setTitle('Satzblätter Aufbaumodule')
+    header(c, 'Einführungsskripte: Aufbaumodule', 'Model – Lead – Test')
+    y = para(c, 'Wie bei den Grundaufgaben: Modell vorsprechen, im Chor mitsprechen lassen, dann testen. Diese Sätze haben feste Aufgaben und gibt es deshalb auch auf Papier. Die übrigen Aufbausätze (G, T1, T2, B4, D, N) würfeln ihre Zahlen in der App neu und passen die Schwierigkeit an.', M, H - 33 * mm, W - 2 * M, size=10)
+    y -= 4 * mm
+    c.setFont('SansB', 9); c.setFillColor(GREY)
+    c.drawString(M, y, 'Satz'); c.drawString(M + 14 * mm, y, 'Inhalt'); c.drawString(M + 52 * mm, y, 'Modell (Lehrkraft sagt)'); c.drawString(M + 130 * mm, y, 'Testfragen')
+    y -= 3 * mm; c.setStrokeColor(LINE); c.line(M, y, W - M, y); y -= 5 * mm
+    for sid, name, _, _ in ext:
+        _, mod, test = EXT_SCRIPT[sid]
+        c.setFont('SansB', 10); c.setFillColor(TEAL); c.drawString(M, y, sid)
+        y1 = para(c, name, M + 14 * mm, y, 36 * mm, size=9)
+        y2 = para(c, mod, M + 52 * mm, y, 74 * mm, size=9)
+        y3 = para(c, test, M + 130 * mm, y, W - M - (M + 130 * mm), size=9)
+        y = min(y1, y2, y3) - 2 * mm; c.setStrokeColor(LINE); c.line(M, y + 1.5 * mm, W - M, y + 1.5 * mm); y -= 3 * mm
+    footer(c, 'Einführungsskripte · Aufbaumodule'); c.showPage()
+    for sid, name, hint, items in ext:
+        ex = EXT_SCRIPT[sid][0]
+        header(c, f'Satzblatt {sid}', name)
+        fields(c, H - 33 * mm)
+        c.setFillColor(SOFT); c.roundRect(M, H - 58 * mm, W - 2 * M, 19 * mm, 3 * mm, stroke=0, fill=1)
+        c.setFillColor(TEAL); c.setFont('SansB', 11); c.drawString(M + 4 * mm, H - 45 * mm, 'So geht’s')
+        para(c, hint + '  Beispiel: ' + ex, M + 4 * mm, H - 51 * mm, W - 2 * M - 8 * mm, size=10)
+        para(c, 'Abdecken – Aufschreiben – Vergleichen: Lies die Aufgabe mit Lösung. Decke sie ab. Schreibe Aufgabe und Lösung aus dem Kopf auf. Decke auf und vergleiche. Richtig: Haken. Falsch: durchstreichen und noch einmal.', M, H - 64 * mm, W - 2 * M, size=9.5, color=GREY)
+        sel = items if len(items) <= 26 else random.Random('ccc-' + sid).sample(items, 26)
+        top = H - 82 * mm; bottom = 18 * mm
+        rh = min(9.5 * mm, (top - bottom) / max(len(sel), 1))
+        cols = [M, M + 62 * mm, M + 140 * mm, W - M]
+        c.setFont('SansB', 9); c.setFillColor(GREY)
+        c.drawString(cols[0], top + 2 * mm, 'Ansehen'); c.drawString(cols[1], top + 2 * mm, 'Abdecken und aufschreiben'); c.drawString(cols[2], top + 2 * mm, 'Vergleichen')
+        for r, (t, a, _, fmt) in enumerate(sel):
+            y = top - (r + 0.7) * rh
+            if r % 2 == 0:
+                c.setFillColor(SOFT); c.rect(M, top - (r + 1) * rh, W - 2 * M, rh, stroke=0, fill=1)
+            c.setFillColor(black); c.setFont('Sans', 12); c.drawString(cols[0] + 2 * mm, y, show(t, a, fmt))
+            c.setStrokeColor(LINE); c.line(cols[1], y - 2, cols[2] - 8 * mm, y - 2)
+            for dx in (2, 10, 18): c.rect(cols[2] + dx * mm, y - 2, 4 * mm, 4 * mm)
+        c.setFont('Sans', 8); c.setFillColor(GREY); c.drawString(cols[2] + 2 * mm, bottom - 3 * mm, 'drei Kästchen = drei Durchgänge')
+        footer(c, f'Satzblatt {sid} · ' + ('alle Aufgaben des Satzes' if len(sel) == len(items) else f'Auswahl: 26 von {len(items)} Aufgaben'))
+        c.showPage()
+    c.save()
+
 if __name__ == '__main__':
     import os
     out = os.environ.get('OUT_DIR', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out')); os.makedirs(out, exist_ok=True)
@@ -423,3 +603,8 @@ if __name__ == '__main__':
     satz_pdf(out + '/Satzblaetter_Grundaufgaben.pdf')
     sprint_pdf(out + '/Sprintblaetter_Grundaufgaben.pdf')
     for s in IDS: print(s, len(PAIRS[s]), 'Paare,', len(facts(s)), 'Aufgaben')
+    ext = ext_sets()
+    assert set(EXT_SCRIPT) == {x[0] for x in ext}, 'EXT_SCRIPT passt nicht zu den Sätzen mit festen Aufgaben: ' + ', '.join(x[0] for x in ext)
+    ext_satz_pdf(out + '/Satzblaetter_Aufbaumodule.pdf', ext)
+    ext_sprint_pdf(out + '/Sprintblaetter_Aufbaumodule.pdf', ext)
+    for s, _, _, items in ext: print(s, len(items), 'Aufgaben (Aufbaumodul)')

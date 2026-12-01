@@ -47,14 +47,17 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: material/requirements.txt
+      - uses: actions/setup-node@v7   # Aufbaumodule: Aufgaben kommen aus app/web/shared.js
+        with:
+          node-version: 22
       - name: Schrift installieren
         run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-dejavu-core
       - run: pip install -r material/requirements.txt
       - run: python material/build.py
       - name: PDFs prüfen
         run: |
-          for f in Eingangstest Satzblaetter Sprintblaetter; do
-            test -s "material/out/${f}_Grundaufgaben.pdf" || { echo "::error::$f fehlt"; exit 1; }
+          for f in Eingangstest_Grundaufgaben Satzblaetter_Grundaufgaben Sprintblaetter_Grundaufgaben Satzblaetter_Aufbaumodule Sprintblaetter_Aufbaumodule; do
+            test -s "material/out/${f}.pdf" || { echo "::error::$f fehlt"; exit 1; }
           done
           ls -la material/out
       - uses: actions/upload-artifact@v7
