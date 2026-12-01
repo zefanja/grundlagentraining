@@ -27,7 +27,27 @@
     ['R1', ': 2, : 5, : 10 mit Rest', 'Welche Zahl der Reihe liegt direkt darunter? Der Abstand ist der Rest.'],
     ['R2', ': 9, : 3 mit Rest', 'Die 9er-Reihe: 10er-Reihe und jedes Mal 1 weniger.'],
     ['R3', ': 4, : 6 mit Rest', 'Die 4er-Reihe ist das Doppelte der 2er-Reihe.'],
-    ['R4', ': 7, : 8 mit Rest', 'Vom Quadrat aus: 7 ' + DOT + ' 7 = 49, 8 ' + DOT + ' 8 = 64.']
+    ['R4', ': 7, : 8 mit Rest', 'Vom Quadrat aus: 7 ' + DOT + ' 7 = 49, 8 ' + DOT + ' 8 = 64.'],
+    ['T1', 'Teilbar durch 2, 4, 5, 10', 'Schau auf die Endziffer. Bei 4: Gehen die letzten zwei Ziffern durch 4?'],
+    ['T2', 'Teilbar durch 3, 6, 9', 'Geht die Quersumme durch 3 oder 9? Durch 6: gerade und durch 3.'],
+    ['T3', 'Teilerpaare über das 1' + DOT + '1 hinaus', 'Zerlegen: 84 : 7 = 70 : 7 + 14 : 7 = 10 + 2 = 12.'],
+    ['T4', 'Primzahlen bis 100', 'Geht die Zahl durch 2, 3, 5 oder 7? Dann ist sie keine Primzahl.'],
+    ['T5', 'kgV (Hauptnenner)', 'Geh die Reihe der größeren Zahl durch, bis die kleinere hineinpasst.'],
+    ['T6', 'ggT (Kürzen)', 'Die größte Zahl, die in beiden steckt.'],
+    ['B1', 'Halbe, Viertel, Zehntel', '1/4 = 0,25 · 3/4 = 0,75 · 3/10 = 0,3'],
+    ['B2', 'Fünftel, Achtel, Zwanzigstel', '1/5 = 0,2 · 1/8 = 0,125 · 1/20 = 0,05'],
+    ['B3', 'Prozent', '1/4 = 25 % · 0,35 = 35 % · 1 % = 1/100'],
+    ['B4', 'Kürzen und Erweitern', 'Zähler und Nenner durch dieselbe Zahl teilen oder mit ihr malnehmen.'],
+    ['D1', 'Mal und durch 10, 100, 1000', 'Das Komma rückt so viele Stellen, wie die Zahl Nullen hat.'],
+    ['D2', 'Zehntel plus und minus', 'Rechne mit Zehnteln wie mit Einern: 3 + 8 = 11, also 0,3 + 0,8 = 1,1.'],
+    ['D3', 'Mal mit Kommazahlen', 'Erst ohne Komma rechnen, dann so viele Stellen hinter dem Komma wie beide Zahlen zusammen.'],
+    ['D4', 'Größen umrechnen', '1 m = 100 cm · 1 kg = 1000 g · 1 l = 1000 ml · 1 h = 60 min'],
+    ['Q1', 'Quadratzahlen 11² bis 15²', 'Ankerfakten: 12² = 144, 15² = 225.'],
+    ['Q2', 'Quadratzahlen 16² bis 20², 25²', 'Ankerfakten: 16² = 256, 20² = 400, 25² = 625.'],
+    ['Q3', 'Kubikzahlen und Zweierpotenzen', '2' + '¹⁰' + ' = 1024. Jede Zweierpotenz ist das Doppelte der vorigen.'],
+    ['Q4', 'Zehnerpotenzen', '10 hoch 3 = 1000: so viele Nullen wie die Hochzahl.'],
+    ['N1', 'Plus und minus mit negativen Zahlen', 'Plus geht auf dem Zahlenstrahl nach rechts, minus nach links. Minus eine negative Zahl wird plus.'],
+    ['N2', 'Mal und geteilt mit negativen Zahlen', 'Gleiche Vorzeichen: plus. Verschiedene Vorzeichen: minus.']
   ];
   // Division mit Rest: Teiler je Satz. Aufgabe d·q + m : d mit q = 1…9, m = 0…d−1 (bei : 10 nur Rest 2, 5, 8).
   // Ergebnis als eine Zahl: q·10 + m (7 R 5 → 75), die App setzt das R nach der ersten Ziffer selbst.
@@ -63,7 +83,7 @@
   const seen = { A: new Set(), M: new Set() };
   IDS.forEach(sid => {
     const tr = sid[0], out = [];
-    if (tr === 'R' || tr === 'G') { PAIRS[sid] = []; return; }
+    if (tr !== 'A' && tr !== 'M') { PAIRS[sid] = []; return; }
     candidates(sid).forEach(([a, b]) => {
       const k = Math.min(a, b) + ',' + Math.max(a, b);
       if (!seen[tr].has(k)) { seen[tr].add(k); out.push([Math.min(a, b), Math.max(a, b)]); PAIR_SET[tr + k] = sid; }
@@ -92,72 +112,257 @@
     return F;
   }
 
-  // Modul G: Stellenwert-Transfer. Die Zahlen werden jedes Mal neu gewürfelt; das Gedächtnis (FSRS) läuft
-  // über einen Schlüssel aus Satz und Grundaufgabe (key, z. B. „G2|3·7“), nicht über den Aufgabentext.
-  // base: die Grundaufgabe in derselben Form (70 + 80 → 7 + 8, 210 : 7 → 21 : 7, 55 − 8 → 15 − 8).
-  // Bei einem Faktenfehler zählt zusätzlich ein Fehler bei der Grundaufgabe.
-  // hold: In G1, G2, G6, G7 ist die Zahl der Nullen die Frage. Die App wartet nach der letzten Ziffer kurz auf
-  // eine weitere 0 (sonst zählte 7 statt 70 als richtig) und wertet zu kurze Antworten nach einer Pause
-  // (sonst ließe sich die richtige Länge durch Ausprobieren finden). Siehe schueler.html, inputKey.
-  const G_HOLD = { G1: true, G2: true, G6: true, G7: true };
+  /* ---------- Generative Module (G, T, B, D, Q, N) ----------
+     Aufgabe: { t: Text, r: Ergebnis (Zahl) | a: 'j'/'n' bei Ja/Nein, s: Satz, key: Gedächtnis-Schlüssel,
+                base: Grundaufgabe {t, s} (Faktenfehler zählen dort mit), lv: Stufe 1–3, hold, fmt, why }
+     – Zahlen werden jedes Mal neu gewürfelt; FSRS läuft über key (z. B. „G2|3·7“), nicht über den Text.
+     – lv: Schwierigkeit innerhalb eines Schlüssels. Welche Stufe kommt, entscheidet das Gedächtnis (levelOf):
+       unsicher → 1, gefestigt → 2, sicher → 3. Endliche Sätze (T3–T6, B1–B3, Q) haben keine Stufen.
+     – hold: Hier ist die Zahl der Nullen bzw. Stellen die Frage. Die App wartet nach der letzten Ziffer kurz auf
+       eine weitere Ziffer (sonst zählte 7 statt 70 als richtig) und wertet zu kurze Antworten nach einer Pause
+       (sonst ließe sich die richtige Länge durch Ausprobieren finden). Siehe schueler.html, inputKey.
+     – fmt 'janein': Ja/Nein-Tasten; falsche Antworten werden im Sprint abgezogen (Raten lohnt sich nicht). */
+  const HOLD = new Set(['G1', 'G2', 'G6', 'G7', 'B1', 'B2', 'B3', 'D1', 'D2', 'D3', 'D4', 'Q4', 'N1', 'N2']);
+  const G_HOLD = {}; HOLD.forEach(x => { G_HOLD[x] = true; });
   const P29 = []; for (let a = 2; a <= 9; a++) for (let b = a; b <= 9; b++) P29.push([a, b]);
   const pick = (rnd, a) => a[Math.floor((rnd || Math.random)() * a.length)];
-  function gFacts(sid, rnd) {
-    const F = [], add = (t, r, key, base) => F.push({ t, r, s: sid, key, base: base ? { t: base, s: (parseFact(base) || {}).set || null } : null, hold: !!G_HOLD[sid] });
-    const pl = (a, b) => a + ' + ' + b, mi = (a, b) => a + ' ' + MINUS + ' ' + b, ti = (a, b) => a + ' ' + DOT + ' ' + b, di = (a, b) => a + ' : ' + b;
-    if (sid === 'G1') P29.forEach(([a, b]) => {
-      const k = 'G1|' + a + '+' + b, s = a + b;
-      add(pl(a * 10, b * 10), s * 10, k, pl(a, b)); if (a !== b) add(pl(b * 10, a * 10), s * 10, k, pl(b, a));
-      add(mi(s * 10, a * 10), b * 10, k, mi(s, a)); if (a !== b) add(mi(s * 10, b * 10), a * 10, k, mi(s, b));
-    });
-    if (sid === 'G2') P29.forEach(([a, b]) => {
-      const k = 'G2|' + a + DOT + b, [x, y] = pick(rnd, [[a, b], [b, a]]);   // x wird zum Zehner
-      add(ti(x * 10, y), x * y * 10, k, ti(x, y)); add(ti(y, x * 10), x * y * 10, k, ti(y, x));
-      add(di(x * y * 10, y), x * 10, k, di(x * y, y));
-    });
-    if (sid === 'G3') P29.filter(([a, b]) => a + b > 10).forEach(([a, b]) => {
+  const rint = (rnd, lo, hi) => lo + Math.floor((rnd || Math.random)() * (hi - lo + 1));
+  const r6 = v => Math.round(v * 1e6) / 1e6;
+  // Zahl → Text wie getippt: −12, 0,75 (ohne Tausenderpunkte)
+  const fmtNum = v => v == null ? '' : (v < 0 ? MINUS : '') + String(r6(Math.abs(v))).replace('.', ',');
+  // Getippter Text → Zahl
+  const parseNum = b => { if (!b || b === MINUS || b === ',') return null; const v = Number(String(b).replace(MINUS, '-').replace(',', '.')); return isNaN(v) ? null : v; };
+  const pl = (a, b) => a + ' + ' + b, mi = (a, b) => a + ' ' + MINUS + ' ' + b, ti = (a, b) => a + ' ' + DOT + ' ' + b, di = (a, b) => a + ' : ' + b;
+  const neg = v => MINUS + v, par = v => '(' + MINUS + v + ')', F = fmtNum;
+  const baseOf = t => ({ t, s: (parseFact(t) || {}).set || null });
+  const SUP = n => String(n).split('').map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[+c]).join('');
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+
+  const GEN = {
+    // ---- G: Große Zahlen ----
+    G1: (add, rnd) => P29.forEach(([a, b]) => {
+      const k = 'G1|' + a + '+' + b, s = a + b, H = rint(rnd, 1, 8) * 100;
+      add(1, pl(a * 10, b * 10), s * 10, k, pl(a, b)); if (a !== b) add(1, pl(b * 10, a * 10), s * 10, k, pl(b, a));
+      add(2, mi(s * 10, a * 10), b * 10, k, mi(s, a)); if (a !== b) add(2, mi(s * 10, b * 10), a * 10, k, mi(s, b));
+      add(3, pl(H + a * 10, b * 10), H + s * 10, k, pl(a, b)); add(3, mi(H + s * 10, b * 10), H + a * 10, k, mi(s, b));
+    }),
+    G2: (add, rnd) => P29.forEach(([a, b]) => {
+      const k = 'G2|' + a + DOT + b, [x, y] = pick(rnd, [[a, b], [b, a]]), p = x * y;   // x wird zum Zehner
+      add(1, ti(x * 10, y), p * 10, k, ti(x, y)); add(1, ti(y, x * 10), p * 10, k, ti(y, x));
+      add(2, di(p * 10, y), x * 10, k, di(p, y)); add(2, di(p * 10, x * 10), y, k, di(p, x));
+      add(3, ti(x * 100, y), p * 100, k, ti(x, y)); add(3, di(p * 100, y), x * 100, k, di(p, y));
+    }),
+    G3: (add, rnd) => P29.filter(([a, b]) => a + b > 10).forEach(([a, b]) => {
       const k = 'G3|' + a + '+' + b;
       [[a, b], [b, a]].forEach(([x, y], i) => {
         if (i && a === b) return;
-        const T = 1 + Math.floor((rnd || Math.random)() * 8), n = T * 10 + x, s = n + y;
-        add(pl(n, y), s, k, pl(x, y)); add(pl(y, n), s, k, pl(y, x)); add(mi(s, y), n, k, mi(x + y, y));
+        const T1 = rint(rnd, 1, 3), T2 = rint(rnd, 4, 8);
+        add(1, pl(T1 * 10 + x, y), T1 * 10 + x + y, k, pl(x, y));
+        add(2, pl(y, T2 * 10 + x), T2 * 10 + x + y, k, pl(y, x)); add(2, pl(T2 * 10 + x, y), T2 * 10 + x + y, k, pl(x, y));
+        add(3, mi(T2 * 10 + x + y, y), T2 * 10 + x, k, mi(x + y, y));
       });
-    });
-    if (sid === 'G4') for (let x = 11; x <= 89; x++) {
+    }),
+    G4: add => { for (let x = 11; x <= 89; x++) {
       const k = 'G4|' + (x % 10 ? 'e' + x % 10 : 'z' + x / 10);
-      add(x + ' + ▢ = 100', 100 - x, k); add(mi(100, x), 100 - x, k);
-    }
-    if (sid === 'G5') for (let x = 11; x <= 99; x++) {
+      add(1, x + ' + ▢ = 100', 100 - x, k); add(2, mi(100, x), 100 - x, k);
+      add(3, (100 + x) + ' + ▢ = 200', 100 - x, k); add(3, mi(200, 100 + x), 100 - x, k);
+    } },
+    G5: add => { for (let x = 11; x <= 99; x++) {
       const k = 'G5|' + (Math.floor(x / 10) % 2 ? 'u' : 'g') + x % 10;   // ungerader/gerader Zehner, Einer
-      add(ti(2, x), 2 * x, k); add(ti(x, 2), 2 * x, k); add(di(2 * x, 2), x, k);
-    }
-    if (sid === 'G6') P29.forEach(([a, b]) => {
+      const lv = x < 50 ? 1 : 2;
+      add(lv, ti(2, x), 2 * x, k); add(lv, ti(x, 2), 2 * x, k); add(3, di(2 * x, 2), x, k);
+    } },
+    G6: (add, rnd) => P29.forEach(([a, b]) => {
       const k = 'G6|' + a + DOT + b, p = a * b;
-      add(ti(a * 10, b * 10), p * 100, k, ti(a, b));
-      add(pick(rnd, [ti(a, b * 100), ti(a * 100, b)]), p * 100, k, ti(a, b));
-      add(di(p * 100, b * 10), a * 10, k, di(p, b)); add(di(p * 100, a * 10), b * 10, k, di(p, a));
-      add(di(p * 10, a * 10), b, k, di(p, a));
-    });
-    if (sid === 'G7') for (let x = 110; x <= 890; x += 10) {
-      const k = 'G7|' + (x % 100 ? 'z' + (x / 10) % 10 : 'h');
-      add(x + ' + ▢ = 1000', 1000 - x, k); add(mi(1000, x), 1000 - x, k);
-    }
-    return F;
+      add(1, ti(a * 10, b * 10), p * 100, k, ti(a, b));
+      add(2, pick(rnd, [ti(a, b * 100), ti(a * 100, b)]), p * 100, k, ti(a, b));
+      add(3, di(p * 100, b * 10), a * 10, k, di(p, b)); add(3, di(p * 100, a * 10), b * 10, k, di(p, a));
+      add(3, di(p * 10, a * 10), b, k, di(p, a));
+    }),
+    G7: (add, rnd) => { for (let x = 110; x <= 890; x += 10) {
+      const k = 'G7|' + (x % 100 ? 'z' + (x / 10) % 10 : 'h'), y = x + rint(rnd, 1, 9);
+      add(1, x + ' + ▢ = 1000', 1000 - x, k); add(2, mi(1000, x), 1000 - x, k);
+      add(3, y + ' + ▢ = 1000', 1000 - y, k);
+    } },
+
+    // ---- T: Teiler und Vielfache ----
+    T1: (add, rnd) => [2, 4, 5, 10].forEach(d => [[10, 99], [100, 999], [1000, 9999]].forEach(([lo, hi], i) => {
+      for (let j = 0; j < 8; j++) {
+        const yes = j % 2 === 0; let n;
+        do { n = rint(rnd, lo, hi); } while ((n % d === 0) !== yes);
+        const e = n % 10, z = n % 100;
+        const why = d === 4 ? 'Letzte zwei Ziffern: ' + z + (yes ? ' geht' : ' geht nicht') + ' durch 4.'
+          : 'Endziffer ' + e + (d === 2 ? (yes ? ' ist gerade.' : ' ist ungerade.') : d === 5 ? (yes ? '.' : ': weder 0 noch 5.') : (yes ? '.' : ': keine 0.'));
+        add(i + 1, n + ' durch ' + d + '?', null, 'T1|' + d, null, { fmt: 'janein', a: yes ? 'j' : 'n', why });
+      }
+    })),
+    T2: (add, rnd) => [3, 6, 9].forEach(d => [[10, 99], [100, 999], [1000, 9999]].forEach(([lo, hi], i) => {
+      for (let j = 0; j < 8; j++) {
+        const yes = j % 2 === 0; let n;
+        do { n = rint(rnd, lo, hi); } while ((n % d === 0) !== yes);
+        const ds = String(n).split(''), q = ds.reduce((s, c) => s + +c, 0);
+        const why = 'Quersumme ' + ds.join(' + ') + ' = ' + q + (d === 6 ? ', ' + (n % 2 ? 'ungerade' : 'gerade') : '') + '.';
+        add(i + 1, n + ' durch ' + d + '?', null, 'T2|' + d, null, { fmt: 'janein', a: yes ? 'j' : 'n', why });
+      }
+    })),
+    T3: add => { for (let a = 3; a <= 9; a++) for (let b = 11; a * b <= 100; b++) {
+      const n = a * b; add(0, n + ' = ' + a + ' ' + DOT + ' ▢', b); add(0, di(n, a), b); add(0, di(n, b), a);
+    } },
+    T4: add => { for (let n = 1; n <= 100; n++) {
+      if (n > 5 && (n % 2 === 0 || n % 5 === 0)) continue;
+      let p = 0; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = d; break; }
+      const prime = n > 1 && !p;
+      add(0, 'Primzahl: ' + n + '?', null, null, null, { fmt: 'janein', a: prime ? 'j' : 'n',
+        why: n === 1 ? '1 ist keine Primzahl.' : prime ? n + ' hat nur die Teiler 1 und ' + n + '.' : n + ' = ' + p + ' ' + DOT + ' ' + n / p + '.' });
+    } },
+    T5: add => { for (let x = 2; x <= 12; x++) for (let y = x + 1; y <= 12; y++) { const v = x * y / gcd(x, y); if (v <= 60) add(0, 'kgV(' + x + ', ' + y + ')', v); } },
+    T6: add => { const seenT6 = new Set(); for (let g = 2; g <= 12; g++) for (let n = 2; n <= 5 && g * n <= 60; n++) for (let m = 1; m < n; m++) {
+      if (gcd(m, n) !== 1) continue; const t = 'ggT(' + g * m + ', ' + g * n + ')'; if (!seenT6.has(t)) { seenT6.add(t); add(0, t, g); }
+    } },
+
+    // ---- B: Bruch, Dezimal, Prozent (Brüche: nur der fehlende Zähler wird getippt) ----
+    B1: add => [[1, 2], [1, 4], [3, 4], [1, 10], [2, 10], [3, 10], [4, 10], [6, 10], [7, 10], [8, 10], [9, 10]].forEach(([p, q]) => {
+      add(0, p + '/' + q, p / q); add(0, F(p / q) + ' = ▢/' + q, p);
+    }),
+    B2: add => [[1, 5], [2, 5], [3, 5], [4, 5], [1, 8], [3, 8], [5, 8], [7, 8], [1, 20], [3, 20], [1, 25], [1, 50]].forEach(([p, q]) => {
+      add(0, p + '/' + q, p / q); add(0, F(p / q) + ' = ▢/' + q, p);
+    }),
+    B3: add => {
+      [[1, 2], [1, 4], [3, 4], [1, 5], [2, 5], [3, 10], [7, 10], [1, 8], [1, 20], [1, 25], [1, 100]].forEach(([p, q]) => {
+        add(0, p + '/' + q + ' = ▢ %', r6(100 * p / q)); add(0, F(r6(100 * p / q)) + ' % = ▢/' + q, p);
+      });
+      [0.35, 0.05, 0.6, 0.08, 1.5].forEach(v => add(0, F(v) + ' = ▢ %', r6(100 * v)));
+    },
+    B4: (add, rnd) => [[1, 2], [1, 3], [2, 3], [1, 4], [3, 4], [1, 5], [2, 5], [3, 5], [4, 5], [1, 6], [5, 6], [3, 8], [5, 8], [2, 7], [3, 10], [7, 10]].forEach(([p, q]) => {
+      const k = 'B4|' + p + '/' + q;
+      [[2, 3], [4, 5, 6], [7, 8, 9, 12]].forEach((ks, i) => {
+        const m = pick(rnd, ks);
+        add(i + 1, (m * p) + '/' + (m * q) + ' = ▢/' + q, p, k); add(i + 1, p + '/' + q + ' = ▢/' + (m * q), m * p, k);
+      });
+    }),
+
+    // ---- D: Dezimalzahlen und Größen ----
+    D1: (add, rnd) => [10, 100, 1000].forEach(P => {
+      const kM = 'D1|' + DOT + P, kD = 'D1|:' + P;
+      for (let j = 0; j < 3; j++) {
+        const n1 = rint(rnd, 2, 99), n2 = rint(rnd, 11, 99) / 10, n3 = rint(rnd, 1, 999) / 100;
+        add(1, ti(n1, P), n1 * P, kM); add(2, ti(F(n2), P), r6(n2 * P), kM); add(3, ti(F(n3), P), r6(n3 * P), kM);
+        let m2; do { m2 = rint(rnd, 2, 999); } while (m2 % P === 0);
+        const m3 = P === 1000 ? rint(rnd, 1, 99) : rint(rnd, 11, 99) / 10;   // höchstens 3 Nachkommastellen
+        add(1, di(n1 * P, P), n1, kD); add(2, di(m2, P), r6(m2 / P), kD); add(3, di(F(m3), P), r6(m3 / P), kD);
+      }
+    }),
+    D2: (add, rnd) => P29.forEach(([a, b]) => {
+      const k = 'D2|' + a + '+' + b, s = a + b, W = rint(rnd, 1, 9);
+      add(1, pl(F(a / 10), F(b / 10)), s / 10, k, pl(a, b)); if (a !== b) add(1, pl(F(b / 10), F(a / 10)), s / 10, k, pl(b, a));
+      add(2, pl(F(W + a / 10), F(b / 10)), r6(W + s / 10), k, pl(a, b));
+      add(3, mi(F(s / 10), F(a / 10)), b / 10, k, mi(s, a)); add(3, mi(F(r6(W + s / 10)), F(b / 10)), r6(W + a / 10), k, mi(s, b));
+    }),
+    D3: (add, rnd) => P29.forEach(([a, b]) => {
+      const k = 'D3|' + a + DOT + b, p = a * b;
+      add(1, ti(F(a / 10), b), r6(p / 10), k, ti(a, b)); add(1, ti(b, F(a / 10)), r6(p / 10), k, ti(b, a));
+      add(2, ti(F(a / 10), F(b / 10)), r6(p / 100), k, ti(a, b));
+      add(3, pick(rnd, [[ti(F(a / 100), b), r6(p / 100)], [ti(F(a / 10), b * 10), p]]).concat([k, ti(a, b)]));
+    }),
+    D4: (add, rnd) => [['m', 'cm', 100], ['m', 'mm', 1000], ['cm', 'mm', 10], ['km', 'm', 1000], ['kg', 'g', 1000], ['t', 'kg', 1000],
+      ['l', 'ml', 1000], ['h', 'min', 60], ['min', 's', 60], ['€', 'ct', 100]].forEach(([u1, u2, f]) => {
+      const k = 'D4|' + u1 + '-' + u2;
+      for (let j = 0; j < 2; j++) {
+        const n1 = rint(rnd, 2, 12), n2 = f === 60 ? rint(rnd, 1, 4) + 0.5 : rint(rnd, 11, 99) / 10, n3 = f === 60 ? rint(rnd, 1, 4) + 0.5 : rint(rnd, 11, 99) / 10;
+        add(1, F(n1) + ' ' + u1 + ' = ▢ ' + u2, n1 * f, k);
+        add(2, F(n2) + ' ' + u1 + ' = ▢ ' + u2, r6(n2 * f), k);
+        add(3, F(r6(n3 * f)) + ' ' + u2 + ' = ▢ ' + u1, n3, k);
+      }
+    }),
+
+    // ---- Q: Quadratzahlen und Potenzen ----
+    Q1: add => { for (let n = 11; n <= 15; n++) { add(0, n + '²', n * n); add(0, '√' + n * n, n); } },
+    Q2: add => { [16, 17, 18, 19, 20, 25].forEach(n => { add(0, n + '²', n * n); add(0, '√' + n * n, n); }); },
+    Q3: add => { [2, 3, 4, 5, 10].forEach(b => add(0, b + '³', b ** 3)); for (let e = 4; e <= 10; e++) add(0, '2' + SUP(e), 2 ** e); },
+    Q4: add => { for (let e = 2; e <= 6; e++) { add(0, '10' + SUP(e), 10 ** e, 'Q4|10^' + e); add(0, '10 hoch ▢ = ' + 10 ** e, e, 'Q4|log' + e); } },
+
+    // ---- N: Negative Zahlen ----
+    N1: add => { for (let x = 1; x <= 8; x++) for (let y = x + 1; y <= 9; y++) {
+      const k = 'N1|' + x + ',' + y;
+      add(1, mi(x, y), x - y, k, mi(y, x));
+      add(2, pl(neg(y), x), x - y, k, mi(y, x)); add(2, pl(neg(x), y), y - x, k, mi(y, x)); add(2, mi(neg(x), y), -(x + y), k, pl(x, y));
+      add(3, mi(x, par(y)), x + y, k, pl(x, y)); add(3, mi(neg(y), par(x)), x - y, k, mi(y, x));
+    } },
+    N2: add => P29.forEach(([a, b]) => {
+      const k = 'N2|' + a + DOT + b, p = a * b;
+      add(1, ti(par(a), b), -p, k, ti(a, b)); add(1, ti(a, par(b)), -p, k, ti(a, b));
+      add(2, ti(par(a), par(b)), p, k, ti(a, b));
+      add(3, di(neg(p), a), -b, k, di(p, a)); add(3, di(neg(p), par(a)), b, k, di(p, a)); add(3, di(p, par(b)), -a, k, di(p, b));
+    })
+  };
+  function genFacts(sid, rnd) {
+    const out = [];
+    const add = (lv, t, r, key, base, extra) => {
+      if (Array.isArray(t)) { [t, r, key, base] = t; }   // D3: add(lv, [t, r, key, base])
+      out.push(Object.assign({ t, r, s: sid, key: key || null, base: base ? baseOf(base) : null, lv: lv || 0, hold: HOLD.has(sid) }, extra || {}));
+    };
+    if (GEN[sid]) GEN[sid](add, rnd);
+    return out;
   }
-  // Schlüssel fürs Gedächtnis: bei G der Satz-Schlüssel, sonst der Aufgabentext
+  // Schlüssel fürs Gedächtnis: bei generativen Sätzen der Satz-Schlüssel, sonst der Aufgabentext
   const keyOf = f => f.key || f.t;
-  // Faktenfehler oder Stellenwertfehler? (nur bei Aufgaben mit Grundaufgabe)
-  //   Stellenwert: ohne Endnullen stimmen die Ziffern (30 · 7 → 21 oder 2100)
-  //   Fakt: die Grundaufgabe stimmt nicht (30 · 7 → 240; 47 + 8 → 54)
-  function gError(f, g) {
-    if (!f.base || g == null || g === f.r) return null;
-    if (f.s === 'G3') return g % 10 === f.r % 10 ? 'stelle' : 'fakt';
-    const strip = v => String(v).replace(/0+$/, '') || '0';
-    return strip(g) === strip(f.r) ? 'stelle' : 'fakt';
+  // Stufe aus dem FSRS-Gedächtnis des Schlüssels: nie geübt oder unsicher (Erinnerung < 85 % oder Stabilität < 3 Tage) → 1,
+  // Stabilität 3–10 Tage → 2, ab 10 Tagen → 3
+  function levelOf(key, mem, day) {
+    const c = mem && mem.get(key); if (!c) return 1;
+    const r = fsrsR(dnum(day || today()) - dnum(c.last), c.s);
+    if (r < 0.85 || c.s < 3) return 1;
+    return c.s < 10 ? 2 : 3;
   }
-  const facts = (sid, op, rnd) => sid[0] === 'R' ? restFacts(sid).filter(f => !op || op === ':') : sid[0] === 'G' ? gFacts(sid, rnd) : (PAIRS[sid] || []).flatMap(p => family(sid, p, op));
+  // Aus einem Topf je Schlüssel nur die Aufgaben der passenden Stufe (fehlt sie, die nächst leichtere)
+  function adapt(pool, mem, day) {
+    if (!pool.some(f => f.lv)) return pool;
+    const by = new Map(); pool.forEach(f => { const k = keyOf(f); if (!by.has(k)) by.set(k, []); by.get(k).push(f); });
+    const out = [];
+    by.forEach((items, k) => {
+      if (!items[0].lv) { out.push(...items); return; }
+      const L = levelOf(k, mem, day);
+      const ok = items.filter(f => f.lv <= L), top = Math.max(...ok.map(f => f.lv));
+      out.push(...(ok.length ? ok.filter(f => f.lv === top) : items));
+    });
+    return out;
+  }
+  // Fehlerart (nur bei Aufgaben mit Grundaufgabe):
+  //   vorzeichen: Betrag stimmt (−3 · 4 → 12)
+  //   stelle: ohne Komma, Vorzeichen und Rand-Nullen stimmen die Ziffern (30 · 7 → 2100, 0,4 · 0,2 → 0,8)
+  //   fakt: die Grundaufgabe stimmt nicht (30 · 7 → 240; 47 + 8 → 54); zählt zusätzlich bei der Grundaufgabe
+  function gError(f, g) {
+    if (!f.base || g == null || Math.abs(g - f.r) < 1e-9) return null;
+    if (f.s === 'G3') return g % 10 === f.r % 10 ? 'stelle' : 'fakt';
+    if (Math.abs(Math.abs(g) - Math.abs(f.r)) < 1e-9) return 'vorzeichen';
+    const dg = v => String(r6(Math.abs(v))).replace('.', '').replace(/^0+/, '').replace(/0+$/, '') || '0';
+    return dg(g) === dg(f.r) ? 'stelle' : 'fakt';
+  }
+  const facts = (sid, op, rnd) => sid[0] === 'R' ? restFacts(sid).filter(f => !op || op === ':') : GEN[sid] ? genFacts(sid, rnd) : (PAIRS[sid] || []).flatMap(p => family(sid, p, op));
+  // Lesbarer Name für einen Gedächtnis-Schlüssel (Lehrer-App)
+  function keyLabel(k) {
+    const m = String(k).match(/^([A-Z]\d)\|(.*)$/); if (!m) return String(k);
+    const [, s, x] = m;
+    if (s === 'T1' || s === 'T2') return 'durch ' + x;
+    if (s === 'D1') return x.replace(/^([·:])/, '$1 ');
+    if (s === 'D4') return x.replace('-', ' → ');
+    if (s === 'B4') return 'Brüche wie ' + x;
+    if (s === 'Q4') return x.startsWith('log') ? '10 hoch ▢ = 1' + '0'.repeat(+x.slice(3)) : '10' + SUP(x.split('^')[1]);
+    if (s[0] === 'G' && /^[eguzh]/.test(x)) return s === 'G5' ? 'Einer ' + x.slice(1) : x[0] === 'e' ? 'Einer ' + x.slice(1) : x[0] === 'h' ? 'Hunderter' : 'Zehner ' + x.slice(1);
+    return 'wie ' + x.replace(/([+·])/, ' $1 ').replace(',', ' und ');
+  }
   // Antwort als Text: 75 → „7 R 5“, ohne Rest nur „7“
-  const ansText = (f, g) => { const v = g === undefined ? f.r : g; if (v == null) return ''; return f.fmt === 'rest' ? (v % 10 ? Math.floor(v / 10) + ' R ' + (v % 10) : String(Math.floor(v / 10))) : String(v); };
+  const ansText = (f, g) => {
+    if (f.fmt === 'janein') { const v = g === undefined ? f.a : g; return v === 'j' ? 'Ja' : v === 'n' ? 'Nein' : ''; }
+    const v = g === undefined ? f.r : g; if (v == null) return '';
+    return f.fmt === 'rest' ? (v % 10 ? Math.floor(v / 10) + ' R ' + (v % 10) : String(Math.floor(v / 10))) : fmtNum(v);
+  };
+  // Richtig? Zahlen nach Wert (0,50 = 0,5), Ja/Nein nach Buchstabe
+  const isRight = (f, g) => f.fmt === 'janein' ? g === f.a : g != null && f.r != null && Math.abs(g - f.r) < 1e-9;
+  // Antwort so, wie sie getippt wird (für das automatische OK: Zahl der Zeichen)
+  const typedLen = f => fmtNum(f.r).length;
+  // Zusatztasten pro Modul
+  const keysFor = sid => ({ B: [','], D: [','], N: [MINUS] })[sid[0]] || [];
   // Rechenweg für die Reparatur: „6 · 7 = 42, bis 47 fehlen 5.“ bzw. „…, kein Rest.“
   function restHint(f) {
     const m = String(f.t).match(/^(\d+) : (\d+)$/); if (!m || f.fmt !== 'rest') return '';
@@ -225,24 +430,29 @@
     const tot = w.reduce((s, x) => s + x[1], 0), m = n - scr;
     const counts = w.map(x => Math.round(m * x[1] / tot)); counts[0] += m - counts.reduce((s, x) => s + x, 0);
     let pools = w.map((x, k) => [x[0], counts[k]]);
+    if (pools.some(([p]) => p.some(f => f.lv))) pools = pools.map(([pool, k]) => [adapt(pool, mem), k]);   // Stufe nach Gedächtnis
     if (scr) pools.push([tr === 'M' ? IDS.filter(x => x[0] === 'A').flatMap(x => facts(x)) : IDS.filter(x => x[0] === 'M').flatMap(x => facts(x, '*')).filter(f => f.t.split(' ' + DOT + ' ').every(v => v >= 2 && v <= 9)), scr]);
     if (mem && mem.size) {
       // feste Auswahl für Wiederholungs-Töpfe, Mischen der Reihenfolge übernimmt drawSeq
       // bei G kommen viele Aufgaben auf einen Schlüssel: je Schlüssel eine zufällige Aufgabe
       const oneEach = pool => { const seen = new Set(); return shuffle(pool.slice(), rnd).filter(f => !seen.has(keyOf(f)) && seen.add(keyOf(f))); };
-      pools = pools.map(([pool, k], i) => i < nCur || !pool.length || k <= 0 ? [pool, k] : [takeRanked(byMemory(tr === 'G' ? oneEach(pool) : pool, mem, rnd), k), k]);
+      pools = pools.map(([pool, k], i) => i < nCur || !pool.length || k <= 0 ? [pool, k] : [takeRanked(byMemory(GEN[sid] ? oneEach(pool) : pool, mem, rnd), k), k]);
     }
     return drawSeq(pools, rnd);
   }
 
   // Ziele in richtigen Aufgaben pro Minute
   const goalPaper = s => s.goal_paper || (s.write_rate ? Math.round(s.write_rate / 2.5) : 30);
-  // App: pro Aufgabe ~1,7 Ziffern + 1× OK = 2,7 Tipps; gleiche Zwei-Drittel-Regel -> Tipptempo / 4
   // App: OK geht von selbst (nach der letzten Ziffer). Zeit pro Aufgabe = Tipps + Denkzeit (1,65 Tipps, aus der
   // früheren Regel „Tipptempo ÷ 4“ bei 1,35 Ziffern + OK). 1+1 und 1×1: 1,35 + 1,65 = 3 → Tipptempo ÷ 3.
   // Andere Sätze: Faktor = 3 / (Tipps pro Aufgabe + 1,65); gleiche Tabelle in schema.sql (_set_factor).
-  // Tipps: Ziffern; R ohne Rest + 1 (OK); G1/G2/G6/G7 + 0,7 (Nachwarten auf eine weitere 0).
-  const SET_FACTOR = { G1: 0.64, G2: 0.61, G3: 0.82, G4: 0.82, G5: 0.75, G6: 0.61, G7: 0.56, R1: 0.82, R2: 0.82, R3: 0.82, R4: 0.82 };
+  // Tipps: getippte Zeichen (Ziffern, Komma, Minus); Ja/Nein 1; R ohne Rest + 1 (OK); Sätze mit Nachwarten (hold) + 0,7.
+  // Denkaufgaben (Ja/Nein-Urteile, Teilerpaare, kgV, ggT, Prozent, Kürzen) brauchen mehr als die Denkzeit einer
+  // Grundaufgabe: dort ist der Faktor ein geschätzter Startwert (SET_FACTOR_EST), niedriger als die Tipp-Formel.
+  const SET_FACTOR = { G1: 0.61, G2: 0.6, G3: 0.82, G4: 0.82, G5: 0.75, G6: 0.61, G7: 0.56, R1: 0.82, R2: 0.82, R3: 0.82, R4: 0.82,
+    T1: 0.8, T2: 0.7, T3: 0.75, T4: 0.6, T5: 0.6, T6: 0.6, B1: 0.68, B2: 0.62, B3: 0.7, B4: 0.7,
+    D1: 0.51, D2: 0.57, D3: 0.55, D4: 0.53, Q1: 0.72, Q2: 0.72, Q3: 0.71, Q4: 0.56, N1: 0.71, N2: 0.67 };
+  const SET_FACTOR_EST = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'B3', 'B4'];
   const goalBase = s => s.goal_app || (s.tap_rate ? Math.max(10, Math.round(s.tap_rate / 3)) : goalPaper(s));
   const goalApp = (s, sid) => Math.max(1, Math.round(goalBase(s) * (SET_FACTOR[sid || s.set_id || s.set] || 1)));
 
@@ -255,5 +465,5 @@
   const fmtDate = s => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][wday(s)] + ' ' + (+s.slice(8, 10)) + '.' + (+s.slice(5, 7)) + '.';
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  g.ST = { DOT, MINUS, SETS, IDS, R_DIV, G_HOLD, SET_FACTOR, setName, setHint, nextSet, PAIRS, family, facts, keyOf, gError, ansText, restHint, parseFact, shuffle, sprintItems, fsrsR, memMap, byMemory, goalPaper, goalBase, goalApp, today, dnum, addDays, wday, fmtDate, esc, pad };
+  g.ST = { DOT, MINUS, SETS, IDS, R_DIV, G_HOLD, SET_FACTOR, SET_FACTOR_EST, setName, setHint, nextSet, PAIRS, family, facts, keyOf, keyLabel, levelOf, adapt, gError, ansText, isRight, typedLen, keysFor, fmtNum, parseNum, restHint, parseFact, shuffle, sprintItems, fsrsR, memMap, byMemory, goalPaper, goalBase, goalApp, today, dnum, addDays, wday, fmtDate, esc, pad };
 })(typeof window !== 'undefined' ? window : globalThis);

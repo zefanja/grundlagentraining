@@ -16,9 +16,33 @@ Ein Trainingsprogramm, mit dem Schülerinnen und Schüler der Klassen 5–7 ihre
 |---|---|
 | A1 +0, +1, +2 · A2 Zehnerfreunde, +10 · A3 Verdoppeln · A4 Fast-Verdoppeln · A5 +9 · A6 Zehnerübergang mit 8 und 7 · A7 Rest | M1 ·0, ·1, ·10 · M2 ·2, ·5 · M3 ·9 · M4 Quadratzahlen · M5 ·4 · M6 ·3 · M7 6·7, 6·8, 7·8 |
 
-Danach folgt **Modul G, Große Zahlen** (nur in der App): G1 Zehner ± Zehner · G2 Zehner mal Einer · G3 Zehnerübergang mit Zweistelligen · G4 Ergänzen auf 100 · G5 Verdoppeln und Halbieren bis 200 · G6 Zehner mal Zehner, durch Zehner · G7 Ergänzen auf 1000. Die Zahlen werden jedes Mal neu gewürfelt, gespeichert wird pro Grundaufgabe (30 · 7 und 3 · 700 zählen für „wie 3 · 7“). Ein Faktenfehler zählt zusätzlich bei der Grundaufgabe. In G1, G2, G6 und G7 wartet die App nach der letzten Ziffer kurz auf eine weitere 0 (siehe unten).
+Danach folgen **Aufbaumodule** (nur in der App), Reihenfolge wie in der Tabelle:
 
-Dann **Modul R, Division mit Rest** (nur in der App): R1 : 2, : 5, : 10 · R2 : 9, : 3 · R3 : 4, : 6 · R4 : 7, : 8. Die Kinder tippen zuerst das Ergebnis, die App setzt das „R“ selbst und wartet auf den Rest (`7` `5` = 7 R 5, ohne Rest `7` `OK`). Im Sprint gehen 20 % der Aufgaben ohne Rest auf, dazu kommen 6 von 60 Malaufgaben zur Wiederholung. Den Plan für weitere Module (G Große Zahlen, T Teiler und Vielfache) beschreibt [`docs/satzplan-module-1-3.md`](docs/satzplan-module-1-3.md).
+| Modul | Sätze |
+|---|---|
+| **G** Große Zahlen | G1 Zehner ± Zehner · G2 Zehner mal Einer · G3 Zehnerübergang mit Zweistelligen · G4 Ergänzen auf 100 · G5 Verdoppeln und Halbieren bis 200 · G6 Zehner mal Zehner, durch Zehner · G7 Ergänzen auf 1000 |
+| **R** Division mit Rest | R1 : 2, : 5, : 10 · R2 : 9, : 3 · R3 : 4, : 6 · R4 : 7, : 8 |
+| **T** Teiler und Vielfache | T1 teilbar durch 2, 4, 5, 10 (Ja/Nein) · T2 teilbar durch 3, 6, 9 (Ja/Nein) · T3 Teilerpaare über das 1×1 hinaus · T4 Primzahlen bis 100 (Ja/Nein) · T5 kgV · T6 ggT |
+| **B** Bruch, Dezimal, Prozent | B1 Halbe, Viertel, Zehntel · B2 Fünftel, Achtel, Zwanzigstel · B3 Prozent · B4 Kürzen und Erweitern |
+| **D** Dezimalzahlen und Größen | D1 mal und durch 10, 100, 1000 · D2 Zehntel plus und minus · D3 mal mit Kommazahlen · D4 Größen umrechnen |
+| **Q** Quadratzahlen und Potenzen | Q1 11² bis 15² · Q2 16² bis 20², 25² · Q3 Kubikzahlen, Zweierpotenzen · Q4 Zehnerpotenzen |
+| **N** Negative Zahlen | N1 plus und minus · N2 mal und geteilt |
+
+- **Generative Sätze** (G, T1, T2, B4, D, N): Die Zahlen werden jedes Mal neu gewürfelt. Gespeichert wird pro Aufgabentyp, z. B. zählen 30 · 7 und 3 · 700 für „wie 3 · 7“.
+- **Stufen nach dem Gedächtnis:** Jeder Aufgabentyp hat drei Stufen (z. B. G2: 30 · 7 → 210 : 30 → 3 · 700; T1: zwei-, drei-, vierstellige Zahlen). Welche Stufe kommt, entscheidet das FSRS-Gedächtnis des Kindes für diesen Typ:
+  - neu oder unsicher (Stabilität unter 3 Tagen oder Erinnerung unter 85 %): Stufe 1
+  - Stabilität 3–10 Tage: Stufe 2
+  - ab 10 Tagen: Stufe 3
+
+  Wer lange nicht geübt hat, fällt wieder zurück.
+- **Fehlerarten:** Ein Faktenfehler (47 + 8 → 54, 0,4 · 0,2 → 0,06) zählt zusätzlich bei der Grundaufgabe im 1+1 bzw. 1×1. Stellen-, Komma- und Vorzeichenfehler (30 · 7 → 2100, 0,4 · 0,2 → 0,8, (−3) · 4 → 12) zählen nur beim Aufgabentyp.
+- **Eingabe:**
+  - Ja/Nein-Sätze haben zwei große Tasten.
+  - B und D haben eine Komma-Taste, N eine Minus-Taste.
+  - Bei Brüchen fehlt nur der Zähler (0,75 = ▢/4). Brüche werden übereinander angezeigt.
+  - Kommazahlen zählen nach Wert (1,10 = 1,1).
+  - Bei R tippen die Kinder zuerst das Ergebnis, die App setzt das „R“ selbst (`7` `5` = 7 R 5, ohne Rest `7` `OK`).
+- Den Plan und die Begründungen beschreibt [`docs/satzplan-module-1-3.md`](docs/satzplan-module-1-3.md).
 
 Jeder Satz enthält die ganze Faktenfamilie (Tausch- und Umkehraufgaben). Ein Sprintblatt besteht ab dem dritten Satz aus 50 % aktuellem Satz, 30 % den zwei Sätzen davor und 20 % älteren Sätzen; M-Blätter enthalten zusätzlich 4 Plus-/Minusaufgaben, damit die Kinder die Operation unterscheiden lernen.
 
@@ -27,11 +51,12 @@ Jeder Satz enthält die ganze Faktenfamilie (Tausch- und Umkehraufgaben). Ein Sp
 Gezählt werden **richtige Aufgaben pro Minute**: letzte bearbeitete Zeile × 4, minus Fehler und Lücken.
 
 - Ziel auf Papier: Schreibtempo (Ziffern/min) ÷ 2,5
-- Ziel in der App: Tipptempo (Ziffern/min) ÷ 3 im 1+1 und 1×1, in G und R mit einem Faktor pro Satz (längere Antworten)
+- Ziel in der App: Tipptempo (Ziffern/min) ÷ 3 im 1+1 und 1×1. In den Aufbaumodulen gilt ein Faktor pro Satz: aus den Tipps pro Aufgabe berechnet, bei Denkaufgaben (Ja/Nein, Teilerpaare, kgV, ggT, Prozent, Kürzen) als Startwert geschätzt.
+- Ja/Nein-Sätze: Jede falsche Antwort wird abgezogen, denn beim Raten liegt man zur Hälfte richtig.
 
-**Automatisches OK in der App:** Sobald eine Antwort so viele Ziffern hat wie die Lösung, wird sie gewertet, auch eine falsche. Ausnahmen:
+**Automatisches OK in der App:** Sobald eine Antwort so viele Zeichen hat wie die Lösung, wird sie gewertet, auch eine falsche. Ja/Nein wird sofort gewertet. Ausnahmen:
 - **R ohne Rest:** OK tippen. Sonst würde die App verraten, dass es keinen Rest gibt.
-- **G1, G2, G6, G7:** Hier ist die Zahl der Nullen die Frage. Die App wartet nach der letzten Ziffer 0,35 s, ob noch eine 0 kommt; sonst zählte 7 statt 70 als richtig. Eine zu kurze Antwort wird nach 1,5 s ohne Taste gewertet; sonst ließe sich die richtige Länge durch Ausprobieren finden.
+- **Sätze, in denen Nullen, Kommastellen oder das Vorzeichen die Frage sind** (G1, G2, G6, G7, B1–B3, D, Q4, N): Die App wartet nach der letzten Ziffer 0,35 s, ob noch eine Ziffer kommt; sonst zählte 7 statt 70 als richtig. Eine zu kurze Antwort wird nach 1,5 s ohne Taste gewertet; sonst ließe sich die richtige Länge durch Ausprobieren finden.
 
 OK geht immer sofort. Ein OK direkt nach dem automatischen Weiter (innerhalb von 0,6 s) wird ignoriert und zählt nicht als Lücke.
 
