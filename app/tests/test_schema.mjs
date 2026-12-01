@@ -76,6 +76,12 @@ ok((await as('authenticated',T1,`select * from sprints`)).length===2,'teacher se
 const fs1=await as('authenticated',T1,`select * from teacher_fact_stats($1)`,[cls.id]);
 ok(fs1.length===2,'fact stats '+JSON.stringify(fs1));
 ok((await as('authenticated',T2,`select * from teacher_fact_stats($1)`,[cls.id])).length===0,'teacher2 no stats');
+// Zeilenschutz (schnelle Fassung über my_student_ids): fremde Lehrkraft sieht und ändert nichts
+ok((await as('authenticated',T2,`select * from sprints`)).length===0&&(await as('authenticated',T2,`select * from attempts`)).length===0,'teacher2 sieht keine Sprints und Antworten');
+ok((await as('authenticated',T2,`select * from teacher_fact_stats($1,$2)`,[cls.id,st[0].id])).length===0,'teacher2: keine Statistik für ein fremdes Kind');
+{ let e2=null; try{ await as('authenticated',T2,`insert into sprints(student_id,set_id,correct,errors,kind,medium,mode) values ($1,'A1',1,0,'T','papier','sprint')`,[st[0].id]) }catch(x){e2=x} ok(!!e2,'teacher2 kann keine Sprints für fremde Kinder anlegen');
+  const del=await as('authenticated',T2,`delete from sprints returning id`); ok(del.length===0,'teacher2 kann keine fremden Sprints löschen');
+  let e3=null; try{ await as('anon',null,`select * from my_student_ids()`) }catch(x){e3=x} ok(!!e3,'anon darf my_student_ids nicht aufrufen'); }
 // paper upsert + delete
 await as('authenticated',T1,`select teacher_paper($1,'2026-11-25','T','A1',30,1)`,[st[0].id]);
 await as('authenticated',T1,`select teacher_paper($1,'2026-11-25','T','A1',33,0)`,[st[0].id]);

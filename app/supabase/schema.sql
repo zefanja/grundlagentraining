@@ -215,27 +215,34 @@ language sql stable security definer set search_path = public as $$
                  where s.id = sid and c.teacher = auth.uid())
 $$;
 
+-- Schnell auch bei vielen Zeilen: Die Liste der eigenen Kinder wird pro Abfrage einmal bestimmt
+-- (Unterabfrage, auth.uid() in select), nicht für jede Zeile neu über owns_student().
+create or replace function public.my_student_ids() returns setof uuid
+language sql stable security definer set search_path = public as $$
+  select s.id from students s join classes c on c.id = s.class_id where c.teacher = auth.uid()
+$$;
+
 drop policy if exists t_classes on public.classes;
 create policy t_classes on public.classes for all to authenticated
-  using (teacher = auth.uid()) with check (teacher = auth.uid());
+  using (teacher = (select auth.uid())) with check (teacher = (select auth.uid()));
 
 drop policy if exists t_students on public.students;
 create policy t_students on public.students for all to authenticated
-  using (exists (select 1 from public.classes c where c.id = class_id and c.teacher = auth.uid()))
-  with check (exists (select 1 from public.classes c where c.id = class_id and c.teacher = auth.uid()));
+  using (class_id in (select c.id from public.classes c where c.teacher = (select auth.uid())))
+  with check (class_id in (select c.id from public.classes c where c.teacher = (select auth.uid())));
 
 drop policy if exists t_sprints on public.sprints;
 create policy t_sprints on public.sprints for all to authenticated
-  using (public.owns_student(student_id)) with check (public.owns_student(student_id));
+  using (student_id in (select public.my_student_ids())) with check (student_id in (select public.my_student_ids()));
 
 drop policy if exists t_memory on public.fact_memory;
-create policy t_memory on public.fact_memory for select to authenticated using (public.owns_student(student_id));
+create policy t_memory on public.fact_memory for select to authenticated using (student_id in (select public.my_student_ids()));
 drop policy if exists t_attempts on public.attempts;
 create policy t_attempts on public.attempts for select to authenticated
-  using (public.owns_student(student_id));
+  using (student_id in (select public.my_student_ids()));
 drop policy if exists t_attempts_del on public.attempts;
 create policy t_attempts_del on public.attempts for delete to authenticated
-  using (public.owns_student(student_id));
+  using (student_id in (select public.my_student_ids()));
 -- student_secrets, sessions und solo_tickets: keine Policies = kein direkter Zugriff
 
 -- ---------------------------------------------------------------------
@@ -711,9 +718,10 @@ end $$;
 -- Faktenanalyse aus den App-Antworten (Klasse oder einzelnes Kind)
 -- e_fakt / e_stelle / e_vz: Fehler nach Art (nur Aufbaumodule, siehe attempts.err)
 drop function if exists public.teacher_fact_stats(uuid, uuid, int);
+-- security definer mit eigener Prüfung (Klasse gehört der Lehrkraft): spart den Zeilenschutz pro Antwort
 create or replace function public.teacher_fact_stats(p_class uuid, p_student uuid default null, p_days int default 60)
 returns table(fact text, set_id text, n int, errors int, median_ms int, e_fakt int, e_stelle int, e_vz int)
-language sql stable security invoker set search_path = public as $$
+language sql stable security definer set search_path = public as $$
   select a.fact, a.set_id, count(*)::int, count(*) filter (where not a.ok)::int,
          (percentile_cont(0.5) within group (order by a.ms))::int,
          count(*) filter (where a.err = 'fakt')::int, count(*) filter (where a.err = 'stelle')::int,
@@ -722,6 +730,7 @@ language sql stable security invoker set search_path = public as $$
    where s.class_id = p_class
      and (p_student is null or a.student_id = p_student)
      and a.created_at > now() - make_interval(days => greatest(p_days, 1))
+     and exists (select 1 from classes c where c.id = p_class and c.teacher = auth.uid())
    group by a.fact, a.set_id
 $$;
 
@@ -731,6 +740,8 @@ $$;
 revoke all on function public._sid(text) from public, anon, authenticated;
 revoke all on function public.class_window_open(uuid, interval) from public, anon, authenticated;
 revoke all on function public.owns_student(uuid) from public, anon;
+revoke all on function public.my_student_ids() from public, anon;
+grant execute on function public.my_student_ids() to authenticated;
 grant execute on function public.owns_student(uuid) to authenticated;
 
 revoke all on function public.student_login_pin(text) from public;

@@ -237,29 +237,47 @@ function loginHint(e) {
 }
 
 /* ---------- Laden ---------- */
+// Alle Zeilen in Seiten zu 1000 (Grenze der Supabase-API). Die erste Seite liefert die Gesamtzahl,
+// die übrigen Seiten werden dann gleichzeitig geladen statt nacheinander.
 async function fetchAll(builderFn) {
-  const out = []; const size = 1000;
-  for (let from = 0; ; from += size) {
-    const { data, error } = await builderFn().range(from, from + size - 1);
-    if (error) throw error;
-    out.push(...data); if (data.length < size) break;
-  }
-  return out;
+  const size = 1000;
+  const first = await builderFn({ count: 'exact' }).range(0, size - 1);
+  if (first.error) throw first.error;
+  const total = first.count == null ? first.data.length : first.count;
+  if (first.data.length >= total || first.data.length < size) return first.data;
+  const pages = [];
+  for (let from = size; from < total; from += size) pages.push(builderFn().range(from, from + size - 1));
+  const res = await Promise.all(pages);
+  const err = res.find(r => r.error); if (err) throw err.error;
+  return first.data.concat(...res.map(r => r.data));
 }
+const SPRINT_COLS = 'id,student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,created_at';
 async function loadClasses() { classes = await q(sb.from('classes').select('*').order('created_at'), 'Klassen'); if (!classes.some(c => c.id === ui.cls)) ui.cls = classes[0] ? classes[0].id : null; }
 async function loadClass() {
   students = []; sprints = []; factCache = {};
   if (!ui.cls) return;
   students = await q(sb.from('students').select('*').eq('class_id', ui.cls).order('code'), 'Kinder');
   const ids = students.map(s => s.id);
-  if (ids.length) sprints = await fetchAll(() => sb.from('sprints').select('id,student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,created_at').in('student_id', ids).gte('d', addDays(today(), -400)).order('d').order('created_at'));
+  // „Üben ohne Zeit“ wird nicht mitgeladen (kommt in keiner Übersicht vor, oft die meisten Zeilen):
+  // die Ansicht eines Kindes und der Export holen diese Einträge bei Bedarf nach.
+  if (ids.length) sprints = await fetchAll(o => sb.from('sprints').select(SPRINT_COLS, o).in('student_id', ids).neq('mode', 'ueben').gte('d', addDays(today(), -400)).order('d').order('created_at'));
+  vergleich = null;
 }
 
 /* ---------- Berechnungen ---------- */
 const cls = () => classes.find(c => c.id === ui.cls) || null;
 const P = () => !!(cls() && cls().paper);   // Papier für diese Klasse eingeschaltet?
 const stuById = id => students.find(s => s.id === id);
-const rowsOf = sid => sprints.filter(r => r.student_id === sid);
+// Sprints je Kind, einmal gruppiert (statt bei jeder Anzeige alle Zeilen zu durchsuchen).
+// Neu gebaut, sobald sich das Array oder seine Länge ändert.
+let byStu = null, byStuSrc = null, byStuLen = -1;
+const rowsOf = sid => {
+  if (byStuSrc !== sprints || byStuLen !== sprints.length || !byStu) {
+    byStu = new Map(); sprints.forEach(r => { let a = byStu.get(r.student_id); if (!a) byStu.set(r.student_id, a = []); a.push(r); });
+    byStuSrc = sprints; byStuLen = sprints.length;
+  }
+  return byStu.get(sid) || [];
+};
 function dueChecks(s) { const out = []; (s.done || []).forEach(x => { const n = (x.checks || []).length; if (n < CHECKS.length) { const dd = addDays(x.d, CHECKS[n]); if (dd <= today()) out.push({ set: x.set, d: dd, late: dnum(today()) - dnum(dd) > 7 }); } }); return out; }
 function status(s, src) {
   const rows = (Array.isArray(src) ? src.filter(r => r.student_id === s.id) : rowsOf(s.id)).filter(r => r.mode === 'sprint');
@@ -368,7 +386,7 @@ function viewSchueler() {
       <div class="bar"><input type="number" id="d-add" placeholder="+" aria-label="Addition"><input type="number" id="d-sub" placeholder="−" aria-label="Subtraktion"><input type="number" id="d-mul" placeholder="·" aria-label="Multiplikation"><input type="number" id="d-div" placeholder=":" aria-label="Division"><button data-act="adddiag">Speichern</button></div>
       ${diag ? `<div class="scroll"><table><thead><tr><th>Test</th><th>Datum</th><th class="num">+</th><th class="num">−</th><th class="num">·</th><th class="num">:</th><th></th></tr></thead><tbody>${diag}</tbody></table></div>` : '<p class="muted small">Richtige Aufgaben pro Minute aus den vier Mischsprints (Ergebnis ÷ 2).</p>'}` : ''}
     </div>
-    <div><h3>Einträge</h3>${ent ? `<div class="scroll"><table><thead><tr><th>Datum</th><th>Art</th><th>Satz</th><th class="num">Richtig</th><th class="num">Fehler</th><th></th></tr></thead><tbody>${ent}</tbody></table></div>` : '<p class="muted">Noch keine Einträge.</p>'}</div>
+    <div><h3>Einträge</h3><p class="muted small" id="stuprac"></p>${ent ? `<div class="scroll"><table><thead><tr><th>Datum</th><th>Art</th><th>Satz</th><th class="num">Richtig</th><th class="num">Fehler</th><th></th></tr></thead><tbody>${ent}</tbody></table></div>` : '<p class="muted">Noch keine Einträge.</p>'}</div>
   </div>`;
 }
 // Gedächtnis pro Fakt (FSRS): was sitzt, was ist fällig, was wackelt
@@ -386,6 +404,16 @@ async function loadStudentMemory(s) {
       <p class="muted small">Fällige Fakten kommen in den App-Sprints bei den Wiederholungsaufgaben (30 % + 20 %) zuerst dran.</p>
       <div class="scroll"><table><thead><tr><th>Aufgabe</th><th>Satz</th><th class="num">Erinnerung</th><th class="num">hält etwa</th><th>fällig</th><th class="num">vergessen</th></tr></thead><tbody>${list.slice(0, 10).map(r => `<tr><td class="code">${esc(r.fact)}</td><td class="set">${esc(r.set_id)}</td><td class="num">${Math.round(r.r * 100)} %</td><td class="num">${r.stability < 1 ? '< 1' : Math.round(r.stability)} T.</td><td>${r.due <= t ? '<span class="chip info">' + esc(when(r.due)) + '</span>' : esc(when(r.due))}</td><td class="num">${r.lapses}×</td></tr>`).join('')}</tbody></table></div>`;
   } catch (e) { el.textContent = 'Konnte nicht geladen werden.'; }
+}
+// „Üben ohne Zeit“ der letzten 60 Tage (wird beim Laden der Klasse weggelassen)
+async function loadStudentPractice(s) {
+  try {
+    // eine Abfrage: neuester Eintrag und Gesamtzahl (count zählt unabhängig vom limit)
+    const { data, count, error } = await sb.from('sprints').select('d', { count: 'exact' }).eq('student_id', s.id).eq('mode', 'ueben').gte('d', addDays(today(), -60)).order('d', { ascending: false }).limit(1);
+    if (error) throw error;
+    const el = $('#stuprac'); if (!el || ui.stu !== s.id) return;
+    el.textContent = count ? 'Üben ohne Zeit (App): ' + count + '-mal in den letzten 60 Tagen, zuletzt ' + fmt(data[0].d) + ' (nicht in der Liste)' : '';
+  } catch (e) {}
 }
 async function loadStudentFacts(s) {
   const el = $('#stufacts'); if (!el) return;
@@ -541,7 +569,7 @@ const weekOf = d => addDays(d, 1 - (new Date(dnum(d) * 864e5).getUTCDay() || 7))
 const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
 const pct = v => v == null ? '–' : Math.round(v * 100) + ' %';
 const AW_WEEKS = 8;
-let vergleich = null;   // Kennzahlen aller Klassen (für den Vergleich)
+let vergleich = null, vergleichAt = 0;   // Kennzahlen aller Klassen (für den Vergleich), 5 Minuten zwischengespeichert
 
 // Pro Woche: Median über die Kinder (jedes Kind zählt einmal) von „richtige Aufgaben ÷ persönliches Ziel“
 function classStats(studs, rows, paper) {
@@ -683,7 +711,8 @@ async function loadVergleich() {
     if (!vergleich) {
       const studs = classes.length ? await q(sb.from('students').select('*').in('class_id', classes.map(c => c.id)), 'Vergleich') : [];
       const ids = studs.map(s => s.id);
-      const rows = ids.length ? await fetchAll(() => sb.from('sprints').select('student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,created_at').in('student_id', ids).gte('d', addDays(today(), -7 * AW_WEEKS - 7)).order('d').order('created_at')) : [];
+      const rows = ids.length ? await fetchAll(o => sb.from('sprints').select('student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,created_at', o).in('student_id', ids).neq('mode', 'ueben').gte('d', addDays(today(), -7 * AW_WEEKS - 7)).order('d').order('created_at')) : [];
+      vergleichAt = Date.now();
       vergleich = classes.map(c => { const st = studs.filter(s => s.class_id === c.id), set = new Set(st.map(s => s.id)); return { c, cs: st.length ? classStats(st, rows.filter(r => set.has(r.student_id)), !!c.paper) : null }; });
     }
     if (!el()) return;
@@ -702,8 +731,8 @@ function render() {
   else if (!cls()) main.innerHTML = emptyState();
   else if (ui.view === 'klasse') main.innerHTML = viewKlasse();
   else if (ui.view === 'fakten') { main.innerHTML = viewFakten(); loadFakten(); }
-  else if (ui.view === 'auswertung') { vergleich = null; main.innerHTML = viewAuswertung(); chartRO = new ResizeObserver(drawAuswertung); chartRO.observe($('#aw')); loadVergleich(); }
-  else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) { loadStudentFacts(s); loadStudentMemory(s); } }
+  else if (ui.view === 'auswertung') { if (vergleich && Date.now() - vergleichAt > 300000) vergleich = null; main.innerHTML = viewAuswertung(); chartRO = new ResizeObserver(drawAuswertung); chartRO.observe($('#aw')); loadVergleich(); }
+  else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) { loadStudentFacts(s); loadStudentMemory(s); loadStudentPractice(s); } }
   else main.innerHTML = viewErfassen();
 }
 function route() { const h = location.hash.slice(1); ui.view = ['erfassen', 'klasse', 'schueler', 'fakten', 'auswertung', 'verwalten'].includes(h) ? h : (P() ? 'erfassen' : 'klasse'); render(); }
@@ -749,7 +778,7 @@ function bind() {
         else if (i >= 0) { sprints[i].correct = c ?? 0; sprints[i].errors = er ?? 0; if (rid) sprints[i].id = rid; }
         else sprints.push({ id: rid, student_id: s.id, d: ui.date, set_id: s.set_id, correct: c ?? 0, errors: er ?? 0, kind: ui.kind, medium: 'papier', mode: 'sprint', in_class: true, created_at: new Date().toISOString() });
         if (res && res.student) announce(s, res.student);
-        sprints.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.created_at < b.created_at ? -1 : 1));
+        sprints.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.created_at < b.created_at ? -1 : 1)); vergleich = null;
         const st = status(s); tr.querySelector('.hn').innerHTML = hints(s, st, true); const sp = tr.querySelector('.sp'); if (sp) sp.innerHTML = spark(s); renderHeader();
       } catch (err) {}
       return;
@@ -794,7 +823,7 @@ function bind() {
       else if (act === 'delrow') {
         const id = +b.dataset.id; if (!id) { await loadClass(); return render(); }
         if (!await ask('Diesen Eintrag löschen?', 'Löschen')) return;
-        await q(sb.from('sprints').delete().eq('id', id), 'Eintrag'); sprints = sprints.filter(r => r.id !== id); render();
+        await q(sb.from('sprints').delete().eq('id', id), 'Eintrag'); sprints = sprints.filter(r => r.id !== id); vergleich = null; render();
       }
       else if (act === 'addcls') {
         const n = $('#n-cls').value.trim(); if (!n) return toast('Bitte einen Namen eingeben');
@@ -813,7 +842,7 @@ function bind() {
       }
       else if (act === 'delstu' && s) {
         if (!await ask('Kind „' + s.code + '“ mit allen Einträgen endgültig entfernen?', 'Entfernen')) return;
-        await q(sb.from('students').delete().eq('id', s.id), 'Kind'); students = students.filter(x => x.id !== s.id); sprints = sprints.filter(r => r.student_id !== s.id); render();
+        await q(sb.from('students').delete().eq('id', s.id), 'Kind'); students = students.filter(x => x.id !== s.id); sprints = sprints.filter(r => r.student_id !== s.id); vergleich = null; render();
       }
       else if (act === 'pin' && s) { if (s.has_pin && !await ask('Neue PIN für „' + s.code + '“? Die alte PIN gilt dann nicht mehr und das Kind wird auf allen Geräten abgemeldet.', 'Neue PIN')) return; await makePins([s]); render(); }
       else if (act === 'pins-missing') { const list = students.filter(x => !x.has_pin); if (!list.length) return toast('Alle Kinder haben eine PIN'); await makePins(list); render(); }
@@ -881,12 +910,15 @@ async function printCards() {
   if (img && !img.complete) await Promise.race([new Promise(r => { img.onload = img.onerror = r; }), new Promise(r => setTimeout(r, 1500))]);
   window.print();
 }
-function csvExport() {
+async function csvExport() {
   const c = cls(); if (!c) return;
+  // Export mit allen Einträgen, auch „Üben ohne Zeit“ (beim Laden der Klasse weggelassen)
+  let all = sprints;
+  try { const ids = students.map(s => s.id); if (ids.length) all = await fetchAll(o => sb.from('sprints').select(SPRINT_COLS, o).in('student_id', ids).gte('d', addDays(today(), -400)).order('d').order('created_at')); } catch (e) { toast('Export ohne Üben-Einträge (Laden fehlgeschlagen)'); }
   const qv = v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
   const code = {}; students.forEach(s => code[s.id] = s.code);
   const out = ['Datum;Klasse;Kürzel;Satz;Aufgaben richtig;Fehler;Art;Medium;Modus;Zählt'];
-  sprints.forEach(r => out.push([r.d, c.name, code[r.student_id] || '?', r.set_id, r.correct, r.errors, r.kind === 'K' ? 'Kontrolle' : 'Tag', r.medium, r.mode, r.medium === 'papier' ? 'Papier' : r.solo ? 'Wertungssprint' : r.in_class ? 'Unterricht' : 'nein'].map(qv).join(';')));
+  all.forEach(r => out.push([r.d, c.name, code[r.student_id] || '?', r.set_id, r.correct, r.errors, r.kind === 'K' ? 'Kontrolle' : 'Tag', r.medium, r.mode, r.medium === 'papier' ? 'Papier' : r.solo ? 'Wertungssprint' : r.in_class ? 'Unterricht' : 'nein'].map(qv).join(';')));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + out.join('\n')], { type: 'text/csv' })); a.download = 'sprints-' + c.name.replace(/[^\w-]+/g, '_') + '-' + today() + '.csv'; document.body.append(a); a.click(); a.remove();
 }
 
