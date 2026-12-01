@@ -302,3 +302,78 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
   ee = null; try { await as('authenticated',T1,`insert into fact_memory(student_id,fact,set_id,stability,difficulty,last_review,due,last_rating) values ($1,'x','M1',1,1,now(),now(),3)`,[a.id]); } catch (x) { ee = x; } ok(!!ee, 'Lehrkraft kann das Gedächtnis nicht direkt schreiben');
   ee = null; try { await as('anon',null,`select _fsrs_update($1,'[]'::jsonb,2000,current_date)`,[a.id]); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call _fsrs_update');
 }
+
+// ---- Wertungssprints ohne Unterricht (Pilot) ----
+{
+  const [k] = await as('authenticated',T1,`insert into classes(name) values ('solo') returning *`);
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'SO',90) returning *`,[k.id]);
+  const pin = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[a.id]))[0].j.pin;
+  const tok = (await as('anon',null,`select student_login_pin($1) j`,[pin]))[0].j.token;
+  const start = async () => (await as('anon',null,`select student_solo_start($1) j`,[tok]))[0].j;
+  const save = async (c, e, t, mode='sprint') => (await as('anon',null,`select student_save($1,$2,'A1',$3,$4,'[]'::jsonb,$5) j`,[tok,mode,c,e,t]))[0].j;
+  const state = async () => (await as('anon',null,`select student_state($1) j`,[tok]))[0].j;
+  const stu = async () => (await as('authenticated',T1,`select set_id, stage, done from students where id=$1`,[a.id]))[0];
+  const age = async (h) => db.exec(`update solo_tickets set created_at = created_at - interval '${h} hours' where student_id = '${a.id}'`);
+
+  let j = await start();
+  ok(j.error === 'off', 'Wertungssprint aus (Standard)');
+  ok((await state()).solo.per_day === 0, 'state: solo aus');
+  let ee = null; try { await as('authenticated',T1,`update students set solo_per_day = 3 where id=$1`,[a.id]); } catch (x) { ee = x; } ok(!!ee, 'höchstens 2 pro Tag');
+  await as('authenticated',T1,`update students set solo_per_day = 2 where id=$1`,[a.id]);
+  let s = (await state()).solo;
+  ok(s.per_day === 2 && s.left === 2 && s.next === null, 'state: 2 frei ' + JSON.stringify(s));
+
+  // Üben vorher ist erlaubt und verbraucht nichts
+  j = await save(10, 0, null); ok(j.in_class === false && j.solo === false, 'Üben ohne Ticket zählt nicht');
+  ok((await state()).solo.left === 2, 'Üben verbraucht kein Kontingent');
+
+  j = await start(); const t1 = j.ticket;
+  ok(t1 && j.solo.left === 1 && j.solo.next, 'Ticket 1, noch 1 übrig, nächster in 3 h');
+  ok((await start()).ticket === t1, 'Doppeltipp: gleiches Ticket');
+  j = await save(20, 0, t1);
+  ok(j.in_class === true && j.solo === true && j.student, 'Sprint mit Ticket zählt');
+  j = await save(25, 0, t1);
+  ok(j.in_class === false && j.solo === false, 'Ticket nur einmal gültig');
+  ok((await start()).error === 'wait', 'vor Ablauf von 3 h: warten');
+  await age(3);
+  // abgebrochener Versuch: Ticket ohne Sprint ist verbraucht
+  j = await start(); const t2 = j.ticket; ok(t2 && t2 !== t1 && j.solo.left === 0, 'Ticket 2, Kontingent leer');
+  await db.exec(`update solo_tickets set created_at = now() - interval '6 minutes' where id = ${t2}`);
+  j = await save(22, 0, t2);
+  ok(j.in_class === false, 'Ticket nach 5 Minuten abgelaufen: Übung');
+  await age(4);
+  ok((await start()).error === 'used', 'heute 2 verbraucht (auch abgebrochene)');
+  s = (await state()).solo; ok(s.left === 0 && s.next === null, 'state: nichts mehr frei');
+  // fremdes Ticket gilt nicht
+  const [b] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate,solo_per_day) values ($1,'SB',90,2) returning *`,[k.id]);
+  const pinB = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[b.id]))[0].j.pin;
+  const tokB = (await as('anon',null,`select student_login_pin($1) j`,[pinB]))[0].j.token;
+  const tB = (await as('anon',null,`select student_solo_start($1) j`,[tokB]))[0].j.ticket;
+  ok((await save(20, 0, tB)).in_class === false, 'Ticket eines anderen Kindes zählt nicht');
+  // neuer Tag: wieder 2 frei
+  await db.exec(`update solo_tickets set created_at = created_at - interval '1 day' where student_id = '${a.id}'`);
+  ok((await state()).solo.left === 2, 'neuer Tag: wieder 2');
+  // Stufenwechsel durch zwei Wertungssprints (an verschiedenen Zeiten)
+  await db.exec(`update students set stage = 1, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
+  j = await save(20, 0, (await start()).ticket); await age(3);
+  j = await save(21, 0, (await start()).ticket);
+  ok(j.student.advanced === 'stage' && (await stu()).stage === 2, '2 Wertungssprints fehlerfrei: weiter zu Flüssigkeit');
+  // Kontrolle zählt nur in der Schule
+  await db.exec(`update solo_tickets set created_at = created_at - interval '1 day' where student_id = '${a.id}'`);
+  await db.exec(`update students set done = '[{"set":"M1","d":"${addDaysSql(-7)}","checks":[]}]' where id = '${a.id}'`);
+  j = await save(40, 0, (await start()).ticket);
+  ok(j.solo && j.student.checks.length === 0 && (await stu()).done[0].checks.length === 0, 'Wertungssprint mit Ziel besteht keine Kontrolle');
+  await as('authenticated',T1,`select teacher_open_window($1,12)`,[k.id]);
+  ok((await start()).error === 'window', 'Unterrichtsfenster offen: kein Wertungssprint nötig');
+  j = await save(40, 0, null);
+  ok(j.in_class && !j.solo && JSON.stringify(j.student.checks) === '["M1"]', 'Unterrichtssprint besteht die Kontrolle');
+  await as('authenticated',T1,`select teacher_close_window($1)`,[k.id]);
+  await db.exec(`update classes set window_until = now() - interval '10 minutes' where id = '${k.id}'`);
+  await db.exec(`update solo_tickets set created_at = created_at - interval '1 day' where student_id = '${a.id}'`);
+  ok((await start()).error === 'wait', '3 h Abstand auch nach einem Unterrichtssprint');
+  // Rechte
+  ee = null; try { await as('anon',null,`select * from solo_tickets`); } catch (x) { ee = x; } ok(!!ee, 'anon kann solo_tickets nicht lesen');
+  ee = null; try { await as('authenticated',T1,`select * from solo_tickets`); } catch (x) { ee = x; } ok(!!ee, 'Lehrkraft kann solo_tickets nicht direkt lesen');
+  ee = null; try { await as('anon',null,`select _solo_info($1)`,[a.id]); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call _solo_info');
+  ok((await as('authenticated',T1,`select solo from sprints where student_id=$1 and solo`,[a.id])).length === 4, 'Lehrkraft sieht Kennzeichnung solo');
+}

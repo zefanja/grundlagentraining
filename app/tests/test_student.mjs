@@ -222,4 +222,30 @@ await sleep(1100); ok(cur5()!==t5,'G2: zu kurze Antwort nach 1,5 s gewertet');
 w5.__adv(60001); await sleep(600);
 ok(/1richtig2Fehler/.test(d5.body.textContent.replace(/\s/g,'')),'G2-Sprint: 1 richtig, 2 Fehler');
 ok(errs5.length===0,'keine Skriptfehler Teil 5 '+errs5.join('|'));
+// ---- Teil 6: Wertungssprint ohne Unterricht (Pilot) ----
+const [cls6]=await as('authenticated',T1,`insert into classes(name) values ('pilot') returning *`);
+const [st6]=await as('authenticated',T1,`insert into students(class_id,code,set_id,stage,tap_rate,solo_per_day) values ($1,'PI','M5',2,120,2) returning *`,[cls6.id]);
+const PIN6=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st6.id]))[0].j.pin;
+const dom6=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#p='+PIN6,pretendToBeVisual:true,beforeParse(w){
+  let clock=0; w.__clock=v=>clock=v; w.__adv=d=>clock+=d; w.performance.now=()=>clock;
+  w.requestAnimationFrame=cb=>setTimeout(()=>cb(clock),5); w.cancelAnimationFrame=id=>clearTimeout(id);
+  w.fetch=async(url,opts)=>{const fn=url.split('/rpc/')[1];const a=JSON.parse(opts.body);const keys=Object.keys(a);
+    const sql=`select public.${fn}(${keys.map((k,i)=>k+'=>$'+(i+1)+(k==='p_attempts'?'::jsonb':'')).join(',')}) j`;
+    const vals=keys.map(k=>k==='p_attempts'?JSON.stringify(a[k]):a[k]);
+    const rows=await as('anon',null,sql,vals); return {ok:true,status:200,json:async()=>rows[0].j};};
+}});
+const w6=dom6.window,d6=w6.document;const errs6=[];w6.addEventListener('error',e=>errs6.push(e.message));
+const press6=k=>{const b=d6.querySelector(`.pad button[data-k="${k}"]`);if(!b)throw new Error('no key '+k);b.dispatchEvent(new w6.MouseEvent('pointerdown',{bubbles:true}))};
+await sleep(700);
+ok(d6.body.textContent.includes('Wertungssprint')&&d6.body.textContent.includes('Heute noch 2 von 2')&&d6.querySelector('#solo'),'Pilot: Karte Wertungssprint, 2 frei');
+ok(d6.body.textContent.includes('zählen der Wertungssprint und der Sprint im Unterricht'),'Pilot: Hinweistext angepasst');
+w6.__clock(0); d6.querySelector('#solo').click(); await sleep(3000);
+for(let i=0;i<3;i++){ const t=d6.querySelector('#prob').textContent.split(' =')[0]; w6.__adv(1200); for(const ch of String(solve(t))) press6(ch); press6('ok'); }
+w6.__adv(60001); await sleep(600);
+ok(d6.body.textContent.includes('zählt als Wertungssprint'),'Ergebnis: zählt als Wertungssprint');
+const r6=(await db.query(`select in_class, solo, correct from sprints where student_id=$1 order by id desc limit 1`,[st6.id])).rows[0];
+ok(r6.in_class===true&&r6.solo===true&&r6.correct===3,'DB: Wertungssprint '+JSON.stringify(r6));
+d6.querySelector('#home').click(); await sleep(500);
+ok(d6.body.textContent.includes('Der nächste geht ab')&&!d6.querySelector('#solo'),'danach: nächster erst in 3 Stunden');
+ok(errs6.length===0,'keine Skriptfehler Teil 6 '+errs6.join('|'));
 process.exit();

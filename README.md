@@ -62,7 +62,7 @@ OK geht immer sofort. Ein OK direkt nach dem automatischen Weiter (innerhalb von
 
 Papier- und App-Werte werden getrennt geführt und nicht direkt verglichen.
 
-Für das Kriterium zählen nur Papierwerte und App-Sprints im **Unterrichtsfenster**: Die Lehrkraft gibt per Klick frei, oder feste Zeiten pro Klasse öffnen das Fenster automatisch. Üben zu Hause wird gespeichert, zählt aber nicht.
+Für das Kriterium zählen nur Papierwerte und App-Sprints im **Unterrichtsfenster**: Die Lehrkraft gibt per Klick frei, oder feste Zeiten pro Klasse öffnen das Fenster automatisch. Üben zu Hause wird gespeichert, zählt aber nicht. Ausnahme im Pilot: Für einzelne Kinder lassen sich 1–2 **Wertungssprints** pro Tag einschalten (mindestens 3 Stunden Abstand, verbraucht beim Start). Sie zählen für Stufe und Satz, aber nicht als Kontrolle; Details in [`app/README.md`](app/README.md#wertungssprints-ohne-unterricht-pilot).
 
 ## Automatisierung (GitHub Actions)
 
