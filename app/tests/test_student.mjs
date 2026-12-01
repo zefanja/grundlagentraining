@@ -32,15 +32,24 @@ const press=k=>{const b=d.querySelector(`.pad button[data-k="${k}"]`);if(!b)thro
 const ok=(c,m)=>{console.log(c?'OK  ':'FAIL',m);if(!c)process.exitCode=1};
 await sleep(300);
 ok(d.body.textContent.includes('PIN von deiner Karte')&&!/Klassencode|Kürzel/.test(d.body.textContent),'Login-Seite: nur PIN');
-press('0'); ok(d.querySelector('#pin').textContent.startsWith('0'),'führende Null wird angenommen'); press('del');
+const pinEl=()=>d.querySelector('#pin');
+ok(pinEl().tagName==='INPUT'&&pinEl().type==='password'&&pinEl().autocomplete==='current-password'&&pinEl().inputMode==='numeric'&&d.querySelector('#pinf input[autocomplete=username]'),'PIN ist ein echtes Formularfeld (Passwortmanager: Benutzer + Passwort)');
+press('0'); ok(pinEl().value==='0','führende Null wird angenommen'); press('del');
 for(const k of '1234567') press(k); await sleep(100);
-ok(d.querySelector('#pin').textContent.startsWith('1234 567'),'PIN gruppiert angezeigt: '+d.querySelector('#pin').textContent);
-press('ok'); await sleep(100); ok(d.querySelector('#pin').textContent.startsWith('1234 567'),'7 Ziffern: kein Login-Versuch');
+ok(pinEl().value==='1234567'&&/7 von 8/.test(d.querySelector('#pinst').textContent),'Zifferntastatur schreibt ins Feld: '+pinEl().value);
+press('ok'); await sleep(100); ok(pinEl().value==='1234567'&&/8 Ziffern/.test(d.querySelector('#pinst').textContent),'7 Ziffern: kein Login-Versuch');
+d.querySelector('#eye').click(); ok(pinEl().type==='text'&&d.querySelector('#eye').textContent==='verbergen','PIN zeigen/verbergen'); d.querySelector('#eye').click();
 for(let i=0;i<7;i++) press('del');
-for(const k of WRONG) press(k); await sleep(400);
-ok(d.body.textContent.includes('Diese PIN gibt es nicht'),'falsche PIN: Meldung (automatisch nach 8 Ziffern)');
-for(const k of PIN) press(k); await sleep(500);
-ok(d.body.textContent.includes('Hallo 07'),'home after login');
+// Einfügen mit Leerzeichen, ohne vorher ins Feld zu klicken (Einfügen auf der Seite)
+const pasteOn=(el,text)=>{const e=new w.Event('paste',{bubbles:true,cancelable:true});e.clipboardData={getData:()=>text};el.dispatchEvent(e);};
+pasteOn(d.body,WRONG.slice(0,4)+' '+WRONG.slice(4)); await sleep(400);
+ok(d.body.textContent.includes('Diese PIN gibt es nicht'),'eingefügte PIN „1234 5678“: Anmeldung automatisch, falsche PIN gemeldet');
+// Link der Zugangskarte ins Feld einfügen
+pasteOn(pinEl(),'https://app.test/schueler.html#p='+WRONG); await sleep(400);
+ok(d.body.textContent.includes('Diese PIN gibt es nicht')&&pinEl().value==='','Link der Karte einfügen: PIN erkannt');
+// Passwortmanager füllt das Feld aus
+pinEl().value=PIN; pinEl().dispatchEvent(new w.Event('input',{bubbles:true})); await sleep(500);
+ok(d.body.textContent.includes('Hallo 07'),'Passwortmanager füllt die PIN aus: angemeldet');
 ok(d.body.textContent.includes('Tipptest'),'tipptest prompt shown');
 // Tipptest
 d.querySelector('#tipp').click(); await sleep(2700);
