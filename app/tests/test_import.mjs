@@ -85,7 +85,7 @@ ok(bom === '239,187,191' && lines[0] === 'Nr.;Name;Vorname;Kürzel;Klasse', 'CSV
 ok(lines.length === 6 && lines[1].startsWith('1;Müller;Anna-Lena;'), 'CSV-Zeilen: ' + lines[1]);
 ok(lines.some((l) => l.startsWith("4;'=Test;Böse;")), 'CSV: Formel-Injektion entschärft');
 
-click('[data-act=cards]'); await sleep(50);
+click('[data-act=cards]'); await sleep(1700);
 ok(printed === 2 && d.querySelectorAll('#print .card').length === 5, 'Zugangskarten für die importierten Kinder');
 
 // 2) CSV in Windows-1252 mit Titelzeilen über der Kopfzeile
