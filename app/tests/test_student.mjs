@@ -51,6 +51,14 @@ ok(d.body.textContent.includes('Diese PIN gibt es nicht')&&pinEl().value==='','L
 pinEl().value=PIN; pinEl().dispatchEvent(new w.Event('input',{bubbles:true})); await sleep(500);
 ok(d.body.textContent.includes('Hallo 07'),'Passwortmanager füllt die PIN aus: angemeldet');
 ok(d.body.textContent.includes('Tipptest'),'tipptest prompt shown');
+// Erste Anmeldung: Tipptest ist Pflicht, mit Erklärung; Sprint erst danach
+ok(/Zuerst: der Tipptest/.test(d.body.textContent)&&/persönliches Ziel/.test(d.body.textContent)&&!d.querySelector('#go'),'erste Anmeldung: Erklärung, Tipptest vor dem ersten Sprint');
+// Kaum getippt: Test zählt nicht, Erklärung erscheint wieder
+d.querySelector('#tipp').click(); await sleep(2700);
+w.__clock(0); for(let i=0;i<3;i++){ press(d.querySelector('#tg').textContent); }
+w.__adv(30001); await sleep(400);
+ok(/nur 3 Ziffern/.test(d.body.textContent)&&/Zuerst: der Tipptest/.test(d.body.textContent),'zu wenige Ziffern: noch einmal, nichts gespeichert');
+w.__clock(0);
 // Tipptest
 d.querySelector('#tipp').click(); await sleep(2700);
 w.__clock(0);
@@ -58,7 +66,7 @@ for(let i=0;i<20;i++){ press(d.querySelector('#tg').textContent); }
 press('5'===d.querySelector('#tg').textContent?'4':'5'); // one miss
 w.__adv(30001); await sleep(400);
 ok(/Tipptest: 40 Ziffern/.test(d.body.textContent),'tipp result 40/min ('+d.body.textContent.match(/Tipptest: \d+/)+')');
-ok(d.body.textContent.includes('Ziel in der App ist jetzt 13'),'App-Ziel 13 (40 ÷ 3)');
+ok(d.body.textContent.includes('Ziel in der App ist jetzt 13')&&/Jetzt kann es losgehen/.test(d.body.textContent)&&d.querySelector('#go'),'App-Ziel 13 (40 ÷ 3), danach Startseite mit Sprint');
 // Sprint
 w.__clock(0); d.querySelector('#go').click(); await sleep(2700);
 const solve=t=>{const [x,o,y]=t.split(' ');return o==='+'?+x+ +y:o==='−'?x-y:o==='·'?x*y:x/y};
