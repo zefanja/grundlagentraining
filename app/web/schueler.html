@@ -97,7 +97,7 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
-const SPRINT_MS = 60000, TIPP_MS = 30000, IDLE_MS = 180000;
+const SPRINT_MS = 60000, PLACE_MS = 30000, TIPP_MS = 30000, IDLE_MS = 180000;
 // Gerätemodus: #geraet=gemeinsam (Klassensatz, Abmeldung nach jeder Runde) oder #geraet=persoenlich
 (() => { const g = new URLSearchParams(location.hash.slice(1)).get('geraet'); if (g === 'gemeinsam' || g === 'persoenlich') { try { localStorage.setItem(LS_DEVICE, g); if (g === 'gemeinsam') { localStorage.removeItem(LS_TOKEN); localStorage.removeItem(LS_LOGIN); } } catch (e) {} } })();
 const shared = () => { try { return localStorage.getItem(LS_DEVICE) === 'gemeinsam'; } catch (e) { return false; } };
@@ -468,6 +468,27 @@ async function startSolo() {
   viewHome(r && r.error === 'window' ? 'Der Unterrichtssprint ist gerade freigegeben. Nimm den.' : 'Gerade ist kein Wertungssprint möglich.');
 }
 
+// Einstufung: zu Beginn eines Moduls pro Satz ein 30-Sekunden-Sprint; bestanden = Satz übersprungen
+const MODULE_NAME = { A: 'Plus und Minus', M: 'Einmaleins', G: 'Große Zahlen', R: 'Division mit Rest', T: 'Teiler und Vielfache',
+  B: 'Bruch, Dezimal, Prozent', D: 'Dezimalzahlen und Größen', Q: 'Quadratzahlen und Potenzen', N: 'Negative Zahlen' };
+const placeOn = () => !!(me && me.place && me.tap_rate);
+function placeCard() {
+  const p = me.place;
+  return `<div class="card" style="border:2px solid var(--teal)"><b>Einstufung · ${S.esc(MODULE_NAME[p.module] || 'Modul ' + p.module)}</b><br>
+    <span class="muted">Kannst du das schon? Für jeden Satz gibt es einen Sprint von 30 Sekunden. Schaffst du mindestens <b>${p.need}</b> richtige und fast keine Fehler, überspringst du den Satz. Jeder Satz hat nur einen Versuch, auch wenn du abbrichst.</span>
+    <button class="big" id="place">Einstufung starten · ${S.esc(p.set)}</button></div>`;
+}
+async function refreshState() { try { const r = await rpc('student_state', { p_token: token }); if (r && !r.error) me = r; } catch (e) {} }
+async function startPlace() {
+  const b = $('#place'); if (b) b.disabled = true;
+  let r;
+  try { r = await rpc('student_place_start', { p_token: token }); } catch (e) { return viewHome('Keine Verbindung. Die Einstufung braucht Internet.'); }
+  if (r && r.error === 'session') return logout(true);
+  if (r && r.ok) return countdown(() => viewSprint({ place: r.place }));
+  await refreshState();
+  viewHome(r && r.error === 'aborted' ? `Der letzte Einstufungssprint wurde abgebrochen. Du startest in <span class="set">${S.esc(r.set_id)}</span>.` : 'Gerade ist keine Einstufung möglich.');
+}
+
 function viewHome(note) {
   stopAll();
   const goal = S.goalApp(me), app_rows = (me.recent || []).filter(r => r.medium === 'app').slice(-15);
@@ -481,22 +502,23 @@ function viewHome(note) {
       <div class="muted">${S.esc(S.setHint(me.set))}</div>
       <div class="fig" style="margin-top:12px"><div><b>${goal}</b><span>Ziel pro Minute</span></div><div><b>${last ? last.correct : '–'}</b><span>letzter Sprint</span></div><div><b>${app_rows.filter(r => r.d === me.today).length}</b><span>Sprints heute</span></div></div>
     </div>
-    ${me.window_open ? '<div class="card" style="border:2px solid var(--teal)"><b>Unterrichtssprint ist freigegeben.</b><br><span class="muted">Jetzt zählt dein Sprint für dein Ziel.</span><button class="big" id="cls">Unterrichtssprint starten</button></div>' : ''}
+    ${placeOn() ? placeCard() : `${me.window_open ? '<div class="card" style="border:2px solid var(--teal)"><b>Unterrichtssprint ist freigegeben.</b><br><span class="muted">Jetzt zählt dein Sprint für dein Ziel.</span><button class="big" id="cls">Unterrichtssprint starten</button></div>' : ''}
     <button class="big ${me.window_open ? 'sec' : ''}" id="go">Sprint üben · 1 Minute</button>
     ${soloCard()}
     <p class="muted" style="margin:-4px 0 6px;font-size:14px">${soloOn() ? 'Üben hilft. Für dein Ziel zählen der Wertungssprint und der Sprint im Unterricht.' : 'Üben zu Hause hilft. Für dein Ziel zählt nur der Sprint im Unterricht.'}</p>
-    <button class="big sec" id="learn">Satz üben · ohne Zeit</button>
+    <button class="big sec" id="learn">Satz üben · ohne Zeit</button>`}
     <div class="card"><div class="muted" style="margin-bottom:6px">Deine letzten Sprints in der App</div>${chart(app_rows, goal)}</div>
     ${me.tap_rate ? '<button class="link" id="tipp">Tipptest wiederholen</button>' : ''}
     ${pend ? `<p class="muted">${pend} Ergebnis(se) warten auf die Verbindung und werden später gesendet.</p>` : ''}
   </div>`;
-  $('#go').onclick = () => countdown(() => viewSprint(null));
+  const go = $('#go'); if (go) go.onclick = () => countdown(() => viewSprint(null));
+  const pb = $('#place'); if (pb) pb.onclick = startPlace;
   const cb = $('#cls'); if (cb) cb.onclick = () => countdown(() => viewSprint(true));
   const sb = $('#solo'); if (sb) sb.onclick = startSolo;
   // Freigabe alle 30 Sekunden prüfen, damit die Karte von selbst erscheint oder verschwindet
   timers.push(setTimeout(async () => { try { const r = await rpc('student_state', { p_token: token }); if (r && !r.error && (r.window_open !== me.window_open || JSON.stringify(r.solo) !== JSON.stringify(me.solo))) { me = r; viewHome(); } } catch (e) {} }, 30000));
   if (shared()) idle = setTimeout(() => logout(false), IDLE_MS);
-  $('#learn').onclick = viewPractice;
+  const lb = $('#learn'); if (lb) lb.onclick = viewPractice;
   const t = $('#tipp'); if (t) t.onclick = () => countdown(viewTipp);
   $('#out').onclick = () => logout(false);
 }
@@ -513,16 +535,20 @@ function countdown(next) {
 function viewSprint(counted) {
   stopAll();
   const mem = S.memMap(me.mem);   // FSRS: fällige ältere Fakten zuerst
-  let items = S.sprintItems(me.set, 60, null, mem), i = 0, att = [], extra = [], tried = [], shown = 0, cur = null, done = false;
+  const place = counted && counted.place, MS = place ? PLACE_MS : SPRINT_MS;
+  // Einstufung: nur Aufgaben des Satzes (Stufe nach dem Gedächtnis), gemischt
+  const placeItems = () => S.shuffle(S.adapt(S.facts(me.set), mem).slice());
+  const more = () => place ? placeItems() : S.sprintItems(me.set, 60, null, mem);
+  let items = more(), i = 0, att = [], extra = [], tried = [], shown = 0, cur = null, done = false;
   const t0 = performance.now();
-  app.innerHTML = `<div class="stage"><div class="timer"><i id="tb"></i></div><div class="secs" id="secs">60</div>
+  app.innerHTML = `<div class="stage"><div class="timer"><i id="tb"></i></div><div class="secs" id="secs">${MS / 1000}</div>
     <div class="prob" id="prob"></div><div class="note" id="hint"></div></div>`;
   const draw = () => setProb($('#prob'), cur);
   const hint = f => isYN(f) ? 'Falsche Antworten werden abgezogen. Raten lohnt sich nicht.' : (isRest(f) ? 'Ohne Rest: OK drücken. ' : '') + 'Weiß nicht? OK drücken und weiter.';
-  const next = () => { if (i >= items.length) items = items.concat(S.sprintItems(me.set, 60, null, mem)); cur = items[i]; buf = ''; shown = performance.now(); setPad(cur); $('#hint').textContent = hint(cur); draw(); };
+  const next = () => { if (i >= items.length) items = items.concat(more()); cur = items[i]; buf = ''; shown = performance.now(); setPad(cur); $('#hint').textContent = hint(cur); draw(); };
   const frame = () => {
-    const el = performance.now() - t0, left = Math.max(0, SPRINT_MS - el);
-    $('#tb').style.transform = 'scaleX(' + (left / SPRINT_MS) + ')';
+    const el = performance.now() - t0, left = Math.max(0, MS - el);
+    $('#tb').style.transform = 'scaleX(' + (left / MS) + ')';
     $('#secs').textContent = Math.ceil(left / 1000);
     if (left <= 0) return finish();
     raf = requestAnimationFrame(frame);
@@ -533,6 +559,7 @@ function viewSprint(counted) {
     const right = att.filter(a => a.ok).length, errors = att.length - right;
     const yesNoWrong = att.filter((a, j) => !a.ok && isYN(tried[j])).length, correct = Math.max(0, right - yesNoWrong);
     const wrong = []; att.forEach((a, j) => { if (!a.ok && !wrong.some(w => S.keyOf(w) === a.f && w.s === a.s)) wrong.push(tried[j]); });
+    if (place) return viewPlaceResult(me.set, correct, errors, wrong, att.concat(extra));
     const payload = { p_mode: 'sprint', p_set: me.set, p_correct: correct, p_errors: errors, p_attempts: att.concat(extra) };
     if (counted && counted.ticket) payload.p_ticket = counted.ticket;
     viewResult(correct, errors, wrong, yesNoWrong, save(payload), counted);
@@ -546,6 +573,34 @@ function viewSprint(counted) {
     });
   };
   next(); raf = requestAnimationFrame(frame);
+}
+
+// Ergebnis der Einstufung: braucht Verbindung (der Server entscheidet); ohne Verbindung erneut senden
+async function viewPlaceResult(set, correct, errors, wrong, att) {
+  app.innerHTML = '<div class="stage"><div class="note">Wird ausgewertet…</div></div>';
+  let r = null;
+  try { r = await rpc('student_place_save', { p_token: token, p_set: set, p_correct: correct, p_errors: errors, p_attempts: att }); } catch (e) { r = null; }
+  if (r && r.error === 'session') return logout(true);
+  if (!r || !r.ok) {
+    app.innerHTML = `<div class="top"><b>Einstufung</b></div><div class="body"><div class="err">${r ? 'Der Versuch ist abgelaufen. Du startest in diesem Satz.' : 'Keine Verbindung. Bitte noch einmal senden.'}</div>
+      ${r ? '' : '<button class="big" id="again">Noch einmal senden</button>'}<button class="big sec" id="home">Zur Startseite</button></div>`;
+    const a = $('#again'); if (a) a.onclick = () => viewPlaceResult(set, correct, errors, wrong, att);
+    $('#home').onclick = start; return;
+  }
+  const stageTxt = r.stage === 2 ? 'Du kannst die Aufgaben schon. Jetzt geht es um Tempo (Flüssigkeit).' : 'Du lernst die Aufgaben zuerst sicher (ohne Fehler).';
+  const fig = `<div class="fig"><div><b>${correct}</b><span>richtig</span></div><div><b>${errors}</b><span>Fehler und Lücken</span></div><div><b>${r.need}</b><span>nötig</span></div></div>`;
+  let body;
+  if (r.pass && r.place) body = `<div class="card">${fig}<p style="margin:12px 0 0"><b>${S.esc(set)} übersprungen!</b> Weiter mit <span class="set">${S.esc(r.place.set)}</span> ${S.esc(S.setName(r.place.set))}.</p></div>
+    <button class="big" id="next">Weiter: Einstufung ${S.esc(r.place.set)}</button><button class="big sec" id="home">Später weitermachen</button>`;
+  else if (r.pass) body = `<div class="card">${fig}<p style="margin:12px 0 0"><b>${S.esc(set)} geschafft!</b> Weiter geht es mit <span class="set">${S.esc(r.set_id)}</span>.</p></div><button class="big" id="home">Fertig</button>`;
+  else body = `<div class="card">${fig}<p style="margin:12px 0 0">Hier fängst du an: <span class="set">${S.esc(r.set_id)}</span> ${S.esc(S.setName(r.set_id))}.<br><span class="muted">${stageTxt}</span></p></div>
+    ${wrong.length ? `<div class="card"><b>Diese Aufgaben reparieren wir jetzt:</b><ul class="wrong">${wrong.map(w => `<li>${solved(w)}</li>`).join('')}</ul><button class="big" id="rep">Reparieren</button></div>` : ''}
+    <button class="big ${wrong.length ? 'sec' : ''}" id="home">Fertig</button>`;
+  app.innerHTML = `<div class="top"><b>Einstufung · ${S.esc(set)}</b></div><div class="body">${body}</div>`;
+  await refreshState();
+  const nx = $('#next'); if (nx) nx.onclick = startPlace;
+  const rp = $('#rep'); if (rp) rp.onclick = () => viewRepair(wrong);
+  $('#home').onclick = () => shared() ? logout(false) : start();
 }
 
 function viewResult(correct, errors, wrong, yesNoWrong, saving, inClass) {

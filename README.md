@@ -42,6 +42,7 @@ Danach folgen **Aufbaumodule**, Reihenfolge wie in der Tabelle. Die Sätze mit f
   - Bei Brüchen fehlt nur der Zähler (0,75 = ▢/4). Brüche werden übereinander angezeigt.
   - Kommazahlen zählen nach Wert (1,10 = 1,1).
   - Bei R tippen die Kinder zuerst das Ergebnis, die App setzt das „R“ selbst (`7` `5` = 7 R 5, ohne Rest `7` `OK`).
+- **Einstufung:** Zu Beginn jedes Moduls macht das Kind in der App pro Satz einen 30-Sekunden-Sprint. Mindestens halbes Ziel und 95 % richtig: Satz übersprungen. Ein Versuch pro Satz, keine Kontrollen für übersprungene Sätze. Details in [`app/README.md`](app/README.md#einstufung-in-der-app).
 - Den Plan und die Begründungen beschreibt [`docs/satzplan-module-1-3.md`](docs/satzplan-module-1-3.md).
 
 Jeder Satz enthält die ganze Faktenfamilie (Tausch- und Umkehraufgaben). Ein Sprintblatt besteht ab dem dritten Satz aus 50 % aktuellem Satz, 30 % den zwei Sätzen davor und 20 % älteren Sätzen; M-Blätter enthalten zusätzlich 4 Plus-/Minusaufgaben, damit die Kinder die Operation unterscheiden lernen.

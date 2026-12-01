@@ -70,7 +70,7 @@ let html = fs.readFileSync(P + 'web/schueler.html', 'utf8');
 html = html.replace('<script src="config.js"></script>', '<script>window.SPRINT_CONFIG={supabaseUrl:"https://x.test",supabaseAnonKey:"k"}</script>')
   .replace('<script src="shared.js"></script>', '<script>' + SHARED + '</script>');
 async function student(code, set) {
-  const [st] = await as('authenticated', T1ID, `insert into students(class_id,code,set_id,stage,tap_rate) values ($1,$2,$3,1,120) returning *`, [cls.id, code, set]);
+  const [st] = await as('authenticated', T1ID, `insert into students(class_id,code,set_id,stage,tap_rate,placed) values ($1,$2,$3,1,120,jsonb_build_array(left($3,1))) returning *`, [cls.id, code, set]);
   const pin = (await as('authenticated', T1ID, `select teacher_new_pin($1) j`, [st.id]))[0].j.pin;
   const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/schueler.html#p=' + pin, pretendToBeVisual: true, beforeParse(w) {
     let clock = 0; w.__clock = v => clock = v; w.__adv = d => clock += d; w.performance.now = () => clock;
