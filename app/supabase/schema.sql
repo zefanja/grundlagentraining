@@ -195,6 +195,27 @@ create table if not exists public.solo_tickets (
 );
 create index if not exists solo_tickets_student on public.solo_tickets(student_id, created_at);
 
+-- Erweiterung v5: Einstufung in der App
+--   Zu Beginn jedes Moduls (erster Satz, Stufe 1) pro Satz ein 30-Sekunden-Sprint nur mit Aufgaben des Satzes.
+--   Bestanden (mindestens halbes App-Ziel, mindestens 95 % richtig): Satz übersprungen, weiter mit dem nächsten.
+--   Nicht bestanden: Hier beginnt das Kind (Stufe 2, wenn genau genug, sonst Stufe 1), Einstufung des Moduls beendet.
+--   Jeder Satz nur ein Versuch: Der Start wird gespeichert; wer abbricht und neu startet, beginnt in diesem Satz.
+--   Übersprungene Sätze bekommen keine Kontrollen; sie bleiben über die Mischung der Sprints in der Wiederholung.
+--   placed: Module, deren Einstufung abgeschlossen ist (auch durch den ersten zählenden Sprint im Modul).
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'students' and column_name = 'placed') then
+    alter table public.students add column placed jsonb not null default '[]'::jsonb;
+    -- Bestehende Kinder: Module mit zählenden Sprints gelten als eingestuft
+    update public.students st set placed = coalesce((select jsonb_agg(distinct left(r.set_id, 1)) from public.sprints r
+      where r.student_id = st.id and r.mode = 'sprint' and (r.medium = 'papier' or r.in_class)), '[]'::jsonb);
+  end if;
+end $$;
+alter table public.students add column if not exists place_try_set text;
+alter table public.students add column if not exists place_try_at timestamptz;
+alter table public.sprints add column if not exists skipped boolean not null default false;   -- Einstufung bestanden, Satz übersprungen
+alter table public.sprints drop constraint if exists sprints_mode_check;
+alter table public.sprints add constraint sprints_mode_check check (mode in ('sprint','ueben','tipp','einstufung'));
+
 -- ---------------------------------------------------------------------
 -- Zeilenschutz (RLS): Lehrkräfte sehen nur eigene Klassen
 -- ---------------------------------------------------------------------
@@ -352,6 +373,7 @@ begin
     'today', local_today(),
     'window_open', class_window_open(c.id),
     'solo', _solo_info(s.id),
+    'place', _place_open(s.id),
     'mem', (select coalesce(json_agg(json_build_array(m.fact, round(m.stability::numeric, 2), m.last_review, m.due)), '[]'::json)
               from fact_memory m where m.student_id = s.id),
     'recent', (select coalesce(json_agg(x order by x.created_at), '[]'::json) from (
@@ -536,6 +558,10 @@ begin
     end loop;
   end loop;
   update students st set since_sprint = coalesce((select max(id) from sprints r where r.student_id = st.id and r.d < st.since), 0) where st.class_id = cid;
+  -- Demo-Kinder sind mitten im Training: ihre Module gelten als eingestuft
+  update students st set placed = (select jsonb_agg(distinct m) from (
+           select left(r.set_id, 1) m from sprints r where r.student_id = st.id and r.mode = 'sprint'
+           union select left(st.set_id, 1)) q) where st.class_id = cid;
   return json_build_object('class', cid, 'students', n_s, 'sprints', n_r);
 end $$;
 
@@ -588,6 +614,8 @@ begin
   select * into s from students where id = p_student for update;
   select * into r from sprints where id = p_sprint and student_id = p_student;
   if s.id is null or r.id is null or r.mode <> 'sprint' or not (r.medium = 'papier' or r.in_class) then return null; end if;
+  -- erster zählender Sprint im Modul: keine Einstufung mehr für dieses Modul
+  if not coalesce(s.placed ? left(r.set_id, 1), false) then s.placed := coalesce(s.placed, '[]'::jsonb) || to_jsonb(left(r.set_id, 1)); end if;
 
   -- Kontrollen
   -- Wertungssprints (ohne Unterricht) zählen nicht als Kontrolle
@@ -627,9 +655,9 @@ begin
     end if;
   end if;
 
-  update students set stage = s.stage, set_id = s.set_id, since = s.since, since_sprint = s.since_sprint, done = s.done where id = p_student;
+  update students set stage = s.stage, set_id = s.set_id, since = s.since, since_sprint = s.since_sprint, done = s.done, placed = s.placed where id = p_student;
   return json_build_object('advanced', res, 'checks', to_jsonb(passed), 'set_id', s.set_id, 'stage', s.stage,
-                           'since', s.since, 'since_sprint', s.since_sprint, 'done', s.done);
+                           'since', s.since, 'since_sprint', s.since_sprint, 'done', s.done, 'placed', s.placed);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -735,6 +763,84 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ---------------------------------------------------------------------
+-- Einstufung (siehe Erweiterung v5)
+-- ---------------------------------------------------------------------
+-- Ist für das Kind gerade eine Einstufung offen? Dann {module, set, need}, sonst null.
+create or replace function public._place_open(p_student uuid)
+returns json language plpgsql stable security definer set search_path = public as $$
+declare s students; m text; chain boolean;
+begin
+  select * into s from students where id = p_student;
+  if s.id is null or s.stage <> 1 then return null; end if;
+  m := left(s.set_id, 1);
+  if coalesce(s.placed ? m, false) then return null; end if;
+  -- erster Satz des Moduls, oder der letzte Sprint war eine bestandene Einstufung (Kette läuft)
+  select coalesce((select r.mode = 'einstufung' and r.skipped from sprints r where r.student_id = p_student
+                    and r.mode in ('sprint','einstufung') order by r.id desc limit 1), false) into chain;
+  if s.set_id <> m || '1' and not chain then return null; end if;
+  return json_build_object('module', m, 'set', s.set_id, 'need', ceil(_goal(p_student, 'app', s.set_id) / 2.0)::int);
+end $$;
+
+-- Einstufungssprint starten. Ein offener Versuch für denselben Satz (abgebrochen) zählt als nicht bestanden.
+create or replace function public.student_place_start(p_token text)
+returns json language plpgsql security definer set search_path = public as $$
+declare sid uuid := _sid(p_token); s students; info json; mx bigint;
+begin
+  if sid is null then return json_build_object('error', 'session'); end if;
+  select * into s from students where id = sid for update;
+  info := _place_open(sid);
+  if info is null then return json_build_object('error', 'closed'); end if;
+  if s.place_try_set = s.set_id then
+    -- Doppeltipp innerhalb von 10 Sekunden: gleicher Versuch
+    if s.place_try_at > now() - interval '10 seconds' then return json_build_object('ok', true, 'place', info); end if;
+    select coalesce(max(id), 0) into mx from sprints where student_id = sid;
+    update students set placed = placed || to_jsonb(left(set_id, 1)), place_try_set = null, place_try_at = null,
+                        since = local_today(), since_sprint = mx where id = sid;
+    return json_build_object('error', 'aborted', 'set_id', s.set_id, 'stage', 1);
+  end if;
+  update students set place_try_set = set_id, place_try_at = now() where id = sid;
+  return json_build_object('ok', true, 'place', info);
+end $$;
+
+-- Ergebnis eines Einstufungssprints speichern und auswerten
+create or replace function public.student_place_save(p_token text, p_set text, p_correct int, p_errors int, p_attempts jsonb default '[]'::jsonb)
+returns json language plpgsql security definer set search_path = public as $$
+declare
+  sid uuid := _sid(p_token); s students; spr bigint; need int; c int; e int; pass boolean; acc boolean; nxt text; ids text[] := _set_ids();
+begin
+  if sid is null then return json_build_object('error', 'session'); end if;
+  select * into s from students where id = sid for update;
+  if s.place_try_set is distinct from p_set or s.set_id <> p_set or s.place_try_at < now() - interval '5 minutes' then
+    return json_build_object('error', 'no_try');
+  end if;
+  c := least(greatest(coalesce(p_correct, 0), 0), 600); e := least(greatest(coalesce(p_errors, 0), 0), 300);
+  need := ceil(_goal(sid, 'app', p_set) / 2.0)::int;
+  acc := e <= floor(0.05 * (c + e));
+  pass := acc and c >= need;
+  insert into sprints(student_id, set_id, correct, errors, kind, medium, mode, in_class, skipped)
+  values (sid, p_set, c, e, 'T', 'app', 'einstufung', false, pass) returning id into spr;
+  if jsonb_typeof(p_attempts) = 'array' then
+    insert into attempts(sprint_id, student_id, fact, set_id, given, given_t, ok, ms)
+    select spr, sid, left(x.f, 16), left(coalesce(x.s, p_set), 4), x.g, left(x.gt, 12), coalesce(x.ok, false),
+           least(greatest(coalesce(x.ms, 0), 0), 600000)
+      from (select * from jsonb_to_recordset(p_attempts) as t(f text, s text, g int, gt text, ok boolean, ms int) limit 200) x
+     where x.f is not null;
+    perform _fsrs_update(sid, p_attempts, 60000.0 / greatest(_goal(sid, 'app', p_set), 1), local_today());
+  end if;
+  nxt := ids[array_position(ids, p_set) + 1];
+  if pass and nxt is not null then
+    -- übersprungen: weiter mit dem nächsten Satz (auch ins nächste Modul, dort geht die Einstufung weiter)
+    update students set set_id = nxt, stage = 1, since = local_today(), since_sprint = spr,
+                        place_try_set = null, place_try_at = null where id = sid;
+    return json_build_object('ok', true, 'pass', true, 'need', need, 'set_id', nxt, 'stage', 1, 'place', _place_open(sid));
+  end if;
+  -- hier beginnt das Kind; genau genug, aber zu langsam: gleich Flüssigkeit (beim letzten Satz auch nach Bestehen)
+  update students set stage = case when acc then 2 else 1 end, since = local_today(), since_sprint = spr,
+                      placed = placed || to_jsonb(left(p_set, 1)), place_try_set = null, place_try_at = null where id = sid;
+  return json_build_object('ok', true, 'pass', pass, 'need', need, 'set_id', p_set, 'stage', case when acc then 2 else 1 end, 'place', null);
+end $$;
+
+-- ---------------------------------------------------------------------
 -- Rechte
 -- ---------------------------------------------------------------------
 revoke all on function public._sid(text) from public, anon, authenticated;
@@ -751,11 +857,16 @@ revoke all on function public.student_state(text) from public;
 revoke all on function public.student_save(text,text,text,int,int,jsonb,bigint) from public;
 revoke all on function public.student_solo_start(text) from public;
 revoke all on function public._solo_info(uuid) from public, anon, authenticated;
+revoke all on function public._place_open(uuid) from public, anon, authenticated;
+revoke all on function public.student_place_start(text) from public;
+revoke all on function public.student_place_save(text,text,int,int,jsonb) from public;
 revoke all on function public.student_logout(text) from public;
 grant execute on function public.student_login_pin(text) to anon, authenticated;
 grant execute on function public.student_state(text) to anon, authenticated;
 grant execute on function public.student_save(text,text,text,int,int,jsonb,bigint) to anon, authenticated;
 grant execute on function public.student_solo_start(text) to anon, authenticated;
+grant execute on function public.student_place_start(text) to anon, authenticated;
+grant execute on function public.student_place_save(text,text,int,int,jsonb) to anon, authenticated;
 grant execute on function public.student_logout(text) to anon, authenticated;
 
 revoke all on function public.teacher_new_pin(uuid) from public, anon;

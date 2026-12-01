@@ -70,7 +70,7 @@ let html = fs.readFileSync(P + 'web/schueler.html', 'utf8');
 html = html.replace('<script src="config.js"></script>', '<script>window.SPRINT_CONFIG={supabaseUrl:"https://x.test",supabaseAnonKey:"k"}</script>')
   .replace('<script src="shared.js"></script>', '<script>' + SHARED + '</script>');
 async function student(code, set) {
-  const [st] = await as('authenticated', T1ID, `insert into students(class_id,code,set_id,stage,tap_rate) values ($1,$2,$3,1,120) returning *`, [cls.id, code, set]);
+  const [st] = await as('authenticated', T1ID, `insert into students(class_id,code,set_id,stage,tap_rate,placed) values ($1,$2,$3,1,120,jsonb_build_array(left($3,1))) returning *`, [cls.id, code, set]);
   const pin = (await as('authenticated', T1ID, `select teacher_new_pin($1) j`, [st.id]))[0].j.pin;
   const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/schueler.html#p=' + pin, pretendToBeVisual: true, beforeParse(w) {
     let clock = 0; w.__clock = v => clock = v; w.__adv = d => clock += d; w.performance.now = () => clock;
@@ -127,7 +127,7 @@ const solveYN = t => { let m = t.match(/^(\d+) durch (\d+)\?$/); if (m) return +
   t = A.prob().split(' =')[0]; r = calc(t); A.w.__adv(1500); typeNum(r); if (!S.fmtNum(r).includes(',')) A.press(','); A.press('0'); await sleep(50);   // 1,10 statt 1,1
   // Ergebnis unter 1 ohne führende 0 tippen (,3 → 0,3); andere Aufgaben normal mit OK
   let n = 2, comma = null;
-  for (let i = 0; i < 12 && !comma; i++, n++) {
+  for (let i = 0; i < 40 && !comma; i++, n++) {
     t = A.prob().split(' =')[0]; r = calc(t); A.w.__adv(1500);
     if (r > 0 && r < 1) { comma = t; A.press(','); for (const c of S.fmtNum(r).split(',')[1]) A.press(c); A.press('ok'); }
     else { for (const c of S.fmtNum(r)) A.press(c); A.press('ok'); }

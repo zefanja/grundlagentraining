@@ -251,7 +251,7 @@ async function fetchAll(builderFn) {
   const err = res.find(r => r.error); if (err) throw err.error;
   return first.data.concat(...res.map(r => r.data));
 }
-const SPRINT_COLS = 'id,student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,created_at';
+const SPRINT_COLS = 'id,student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,skipped,created_at';
 async function loadClasses() { classes = await q(sb.from('classes').select('*').order('created_at'), 'Klassen'); if (!classes.some(c => c.id === ui.cls)) ui.cls = classes[0] ? classes[0].id : null; }
 async function loadClass() {
   students = []; sprints = []; factCache = {};
@@ -278,6 +278,14 @@ const rowsOf = sid => {
   }
   return byStu.get(sid) || [];
 };
+// Einstufung (wie _place_open im Schema): Modul noch nicht eingestuft, Stufe 1, erster Satz oder die Kette läuft
+function placeOpen(s) {
+  const m = s.set_id[0];
+  if ((s.placed || []).includes(m) || s.stage !== 1) return false;
+  const last = rowsOf(s.id).filter(r => r.mode === 'sprint' || r.mode === 'einstufung').slice(-1)[0];
+  return s.set_id === m + '1' || !!(last && last.mode === 'einstufung' && last.skipped);
+}
+const skippedSets = s => rowsOf(s.id).filter(r => r.mode === 'einstufung' && r.skipped).map(r => r.set_id);
 function dueChecks(s) { const out = []; (s.done || []).forEach(x => { const n = (x.checks || []).length; if (n < CHECKS.length) { const dd = addDays(x.d, CHECKS[n]); if (dd <= today()) out.push({ set: x.set, d: dd, late: dnum(today()) - dnum(dd) > 7 }); } }); return out; }
 function status(s, src) {
   const rows = (Array.isArray(src) ? src.filter(r => r.student_id === s.id) : rowsOf(s.id)).filter(r => r.mode === 'sprint');
@@ -300,6 +308,7 @@ function hints(s, st, btn) {
   if (st.met) h += `<span class="chip ok">Kriterium erreicht${st.metP && st.metA ? '' : st.metA ? ' (App)' : ' (Papier)'}</span>${btn ? `<button class="sm" data-act="set" data-sid="${esc(s.id)}">Weiter zu ${esc(S.nextSet(s.set_id))}</button>` : ''}`;
   if (st.acc) h += `<span class="chip ok">2× fehlerfrei</span>${btn ? `<button class="sm" data-act="stage" data-sid="${esc(s.id)}">Weiter zu Flüssigkeit</button>` : ''}`;
   if (st.stall) h += `<span class="chip bad">Stillstand seit ${st.days} Tagen</span>`;
+  if (placeOpen(s)) h += `<span class="chip info" title="Das Kind macht in der App zuerst die Einstufung für dieses Modul">Einstufung offen</span>`;
   st.due.forEach(d => { h += d.late ? `<span class="chip bad" title="Seit mehr als 7 Tagen fällig: noch kein Sprint mit Zielwert">Kontrolle ${esc(d.set)} überfällig</span>` : `<span class="chip info" title="Wird automatisch bestanden, sobald ein Sprint das Ziel erreicht">Kontrolle ${esc(d.set)} fällig</span>`; });
   return h || '<span class="muted small">–</span>';
 }
@@ -307,6 +316,7 @@ function hints(s, st, btn) {
 function announce(s, a) {
   const was = s.set_id;
   Object.assign(s, { set_id: a.set_id, stage: a.stage, since: a.since, since_sprint: a.since_sprint, done: a.done });
+  if (a.placed) s.placed = a.placed;
   const msg = [];
   if (a.advanced === 'stage') msg.push(s.code + ': 2× fehlerfrei → jetzt Flüssigkeit in ' + s.set_id);
   if (a.advanced === 'set') msg.push(s.code + ': ' + was + ' geschafft → weiter mit ' + s.set_id);
@@ -373,13 +383,16 @@ function viewSchueler() {
   const opts = students.map(x => `<option value="${esc(x.id)}"${x.id === s.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('');
   const done = (s.done || []).slice().reverse().map(x => { const n = (x.checks || []).length, next = n < CHECKS.length ? addDays(x.d, CHECKS[n]) : null; return `<tr><td class="set">${esc(x.set)}</td><td>${fmt(x.d)}</td><td>${n} / 3</td><td>${next ? (next <= today() ? '<span class="chip info">fällig</span> ' : '') + fmt(next) : '<span class="chip ok">gesichert</span>'}</td><td>${next ? `<button class="sm" data-act="chk" data-set="${esc(x.set)}" data-r="1">bestanden</button> <button class="sm warn" data-act="chk" data-set="${esc(x.set)}" data-r="0">nicht bestanden</button>` : ''}</td></tr>`; }).join('');
   const diag = (s.diag || []).map((d, i) => `<tr><td>${esc(d.label)}</td><td>${fmt(d.d)}</td><td class="num">${d.add ?? '–'}</td><td class="num">${d.sub ?? '–'}</td><td class="num">${d.mul ?? '–'}</td><td class="num">${d.div ?? '–'}</td><td><button class="sm warn" data-act="deldiag" data-i="${i}" aria-label="Löschen">✕</button></td></tr>`).join('');
-  const ent = rowsOf(s.id).slice().reverse().slice(0, 40).map(r => `<tr><td>${fmt(r.d)}</td><td>${r.medium === 'app' ? '<span class="app">App</span>' + (r.mode === 'sprint' ? (r.solo ? ' · Wertungssprint (selbst)' : r.in_class ? ' · Unterricht' : ' · geübt') : '') : 'Papier'}${r.kind === 'K' ? ' · Kontrolle' : ''}${r.mode !== 'sprint' ? ' · ' + (r.mode === 'tipp' ? 'Tipptest' : 'Üben') : ''}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.correct}</td><td class="num">${r.errors}</td><td><button class="sm warn" data-act="delrow" data-id="${r.id}" aria-label="Eintrag löschen">✕</button></td></tr>`).join('');
+  const ent = rowsOf(s.id).slice().reverse().slice(0, 40).map(r => `<tr><td>${fmt(r.d)}</td><td>${r.medium === 'app' ? '<span class="app">App</span>' + (r.mode === 'sprint' ? (r.solo ? ' · Wertungssprint (selbst)' : r.in_class ? ' · Unterricht' : ' · geübt') : '') : 'Papier'}${r.kind === 'K' ? ' · Kontrolle' : ''}${r.mode !== 'sprint' ? ' · ' + (r.mode === 'tipp' ? 'Tipptest' : r.mode === 'einstufung' ? 'Einstufung (30 s) · ' + (r.skipped ? 'übersprungen' : 'Start hier') : 'Üben') : ''}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.correct}</td><td class="num">${r.errors}</td><td><button class="sm warn" data-act="delrow" data-id="${r.id}" aria-label="Eintrag löschen">✕</button></td></tr>`).join('');
   return `<div class="bar"><select id="f-stu" aria-label="Kind">${opts}</select><span><span class="set">${esc(s.set_id)}</span> ${esc(S.setName(s.set_id))} · ${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'} seit ${fmt(s.since)}</span><span class="muted">Gruppe ${esc(s.grp)} · ${P() ? `Ziel Papier ${st.gP} · ` : ''}<span class="app">Ziel App ${st.gA}</span>${s.solo_per_day ? ` · Wertungssprints ${s.solo_per_day}/Tag` : ''}</span></div>
   <div class="bar">${hints(s, st, true)} ${s.stage === 1 && !st.acc ? `<button class="sm" data-act="stage" data-sid="${esc(s.id)}">Manuell: weiter zu Flüssigkeit</button>` : ''} ${!st.met ? `<button class="sm" data-act="set" data-sid="${esc(s.id)}">Manuell: Satz abschließen</button>` : ''}</div>
   <div class="panel" style="margin-bottom:24px"><h3>Richtige Aufgaben pro Minute</h3><div>${P() ? '<span class="key"><i style="background:var(--teal)"></i>Papier</span>' : ''}<span class="key"><i style="background:var(--app)"></i>App${P() ? '' : ' (Unterrichtssprint)'}</span>${s.solo_per_day || rowsOf(s.id).some(r => r.solo) ? '<span class="key">◇ Wertungssprint (selbst)</span>' : ''}<span class="key">○ in der App geübt (zählt nicht)</span><span class="key">gestrichelt: ${P() ? 'Ziele' : 'Ziel'} · senkrecht: Satzwechsel</span></div><div class="fig"><svg id="chart" role="img" aria-label="Verlauf der Sprintwerte"></svg></div></div>
   <div class="grid2">
     <div><h3>Schwächste Aufgaben in der App (60 Tage)</h3><div id="stufacts" class="muted small">Lädt…</div>
       <h3 style="margin-top:24px">Wiederholung (FSRS)</h3><div id="stumem" class="muted small">Lädt…</div>
+      <h3 style="margin-top:24px">Einstufung</h3><p class="small">${skippedSets(s).length ? 'Übersprungen: <b>' + skippedSets(s).map(esc).join(', ') + '</b> (keine Kontrollen, bleiben in der Wiederholung).' : 'Noch keine Sätze übersprungen.'} ${placeOpen(s) ? '<span class="chip info">Einstufung offen</span>' : ''}</p>
+      <p class="muted small">Zu Beginn jedes Moduls macht das Kind in der App pro Satz einen 30-Sekunden-Sprint (mindestens halbes Ziel, mindestens 95 % richtig = übersprungen). Jeder Satz hat nur einen Versuch.</p>
+      ${placeOpen(s) ? '' : `<button class="sm" data-act="replace" data-sid="${esc(s.id)}">Einstufung für Modul ${esc(s.set_id[0])} neu freigeben (zurück auf ${esc(s.set_id[0])}1)</button>`}
       <h3 style="margin-top:24px">Abgeschlossene Sätze und Kontrollen</h3><p class="muted small">Stufen- und Satzwechsel passieren automatisch. Eine fällige Kontrolle (7, 14, 28 Tage) gilt als bestanden, sobald ein zählender Sprint das Ziel erreicht (höchstens 2 Fehler). Mit den Knöpfen kannst du von Hand eingreifen.</p>${done ? `<div class="scroll"><table><thead><tr><th>Satz</th><th>Abgeschlossen</th><th>Kontrollen</th><th>Nächste</th><th></th></tr></thead><tbody>${done}</tbody></table></div>` : '<p class="muted">Noch kein Satz abgeschlossen.</p>'}
       ${P() ? `<h3 style="margin-top:24px">Eingangs- und Halbjahrestest</h3>
       <div class="bar"><select id="d-label" aria-label="Test"><option>Eingang</option><option>Halbjahr</option><option>Schuljahresende</option></select><input type="date" id="d-date" value="${today()}" aria-label="Datum Test"></div>
@@ -807,6 +820,12 @@ function bind() {
       else if (act === 'kind') { ui.kind = b.dataset.k; render(); }
       else if (act === 'op') { ui.op = b.dataset.o; render(); }
       else if (act === 'stu') { ui.stu = b.dataset.sid; }
+      else if (act === 'replace' && s) {
+        const m = s.set_id[0];
+        if (!window.confirm(s.code + ': Einstufung für Modul ' + m + ' neu freigeben? Das Kind beginnt wieder bei ' + m + '1 und kann bekannte Sätze per Einstufung überspringen.')) return;
+        await updateStudent(s, { set_id: m + '1', stage: 1, since: today(), since_sprint: maxSprintId(s), placed: (s.placed || []).filter(x => x !== m), place_try_set: null, place_try_at: null });
+        toast(s.code + ': Einstufung für Modul ' + m + ' freigegeben'); render();
+      }
       else if (act === 'stage' && s) { await advanceStage(s); toast(s.code + ': jetzt Flüssigkeit in ' + s.set_id); render(); }
       else if (act === 'set' && s) { const from = s.set_id; await advanceSet(s); toast(s.code + ': ' + from + ' abgeschlossen, weiter mit ' + s.set_id); render(); }
       else if (act === 'chk' && s) {
@@ -918,7 +937,7 @@ async function csvExport() {
   const qv = v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
   const code = {}; students.forEach(s => code[s.id] = s.code);
   const out = ['Datum;Klasse;Kürzel;Satz;Aufgaben richtig;Fehler;Art;Medium;Modus;Zählt'];
-  all.forEach(r => out.push([r.d, c.name, code[r.student_id] || '?', r.set_id, r.correct, r.errors, r.kind === 'K' ? 'Kontrolle' : 'Tag', r.medium, r.mode, r.medium === 'papier' ? 'Papier' : r.solo ? 'Wertungssprint' : r.in_class ? 'Unterricht' : 'nein'].map(qv).join(';')));
+  all.forEach(r => out.push([r.d, c.name, code[r.student_id] || '?', r.set_id, r.correct, r.errors, r.kind === 'K' ? 'Kontrolle' : 'Tag', r.medium, r.mode, r.medium === 'papier' ? 'Papier' : r.mode === 'einstufung' ? (r.skipped ? 'Einstufung: übersprungen' : 'Einstufung: Start hier') : r.solo ? 'Wertungssprint' : r.in_class ? 'Unterricht' : 'nein'].map(qv).join(';')));
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + out.join('\n')], { type: 'text/csv' })); a.download = 'sprints-' + c.name.replace(/[^\w-]+/g, '_') + '-' + today() + '.csv'; document.body.append(a); a.click(); a.remove();
 }
 

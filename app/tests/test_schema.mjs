@@ -383,3 +383,67 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
   ee = null; try { await as('anon',null,`select _solo_info($1)`,[a.id]); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call _solo_info');
   ok((await as('authenticated',T1,`select solo from sprints where student_id=$1 and solo`,[a.id])).length === 4, 'Lehrkraft sieht Kennzeichnung solo');
 }
+
+// ---- Einstufung ----
+{
+  const [k] = await as('authenticated',T1,`insert into classes(name) values ('einst') returning *`);
+  // tap_rate 90 → App-Ziel 30 im 1+1 → Einstufung braucht 15 in 30 s
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'EI',90) returning *`,[k.id]);
+  const pin = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[a.id]))[0].j.pin;
+  const tok = (await as('anon',null,`select student_login_pin($1) j`,[pin]))[0].j.token;
+  const start = async () => (await as('anon',null,`select student_place_start($1) j`,[tok]))[0].j;
+  const save = async (set, c, e) => (await as('anon',null,`select student_place_save($1,$2,$3,$4,'[]'::jsonb) j`,[tok,set,c,e]))[0].j;
+  const state = async () => (await as('anon',null,`select student_state($1) j`,[tok]))[0].j;
+  const stu = async () => (await db.query(`select set_id, stage, placed, done, place_try_set from students where id=$1`,[a.id])).rows[0];
+
+  let s = await state();
+  ok(s.place && s.place.module === 'A' && s.place.set === 'A1' && s.place.need === 15, 'neues Kind in A1: Einstufung offen ' + JSON.stringify(s.place));
+  ok((await save('A1', 20, 0)).error === 'no_try', 'ohne Start kein Ergebnis');
+  let j = await start(); ok(j.ok && j.place.set === 'A1', 'Einstufung A1 gestartet');
+  ok((await start()).ok, 'Doppeltipp: gleicher Versuch');
+  j = await save('A1', 16, 0);
+  ok(j.pass && j.set_id === 'A2' && j.place && j.place.set === 'A2', 'A1 bestanden → A2, Einstufung geht weiter');
+  ok((await save('A2', 16, 0)).error === 'no_try', 'Ergebnis nur einmal pro Start');
+  await start(); j = await save('A2', 19, 1);
+  ok(j.pass && j.set_id === 'A3', '19 richtig, 1 Fehler (95 %): bestanden');
+  await start(); j = await save('A3', 13, 1);
+  ok(!j.pass && j.set_id === 'A3' && j.stage === 1, '1 Fehler bei 14 Antworten (unter 95 %): Start in A3, Akquisition');
+  let st = await stu();
+  ok(st.set_id === 'A3' && st.stage === 1 && JSON.stringify(st.placed) === '["A"]' && st.done.length === 0, 'A eingestuft, übersprungene Sätze ohne Kontrollen');
+  ok((await state()).place === null && (await start()).error === 'closed', 'keine zweite Einstufung im Modul');
+  // genau, aber zu langsam: Flüssigkeit
+  await db.exec(`update students set set_id='M1', stage=1 where id='${a.id}'`);
+  ok((await state()).place.module === 'M', 'neues Modul M: Einstufung offen');
+  await start(); j = await save('M1', 15, 0); ok(j.pass && j.set_id === 'M2', 'M1 bestanden');
+  await start(); j = await save('M2', 10, 0);
+  st = await stu();
+  ok(!j.pass && st.set_id === 'M2' && st.stage === 2, 'M2 genau, aber zu langsam: Start in M2, Flüssigkeit');
+  // Abbruch zählt als nicht bestanden
+  await db.exec(`update students set set_id='G1', stage=1 where id='${a.id}'`);
+  await start(); await db.exec(`update students set place_try_at = now() - interval '1 minute' where id='${a.id}'`);
+  j = await start();
+  st = await stu();
+  ok(j.error === 'aborted' && st.set_id === 'G1' && st.stage === 1 && st.placed.includes('G'), 'abgebrochen und neu gestartet: Start in G1, keine Wiederholung');
+  // abgelaufener Versuch
+  await db.exec(`update students set set_id='R1', stage=1 where id='${a.id}'`);
+  await start(); await db.exec(`update students set place_try_at = now() - interval '6 minutes' where id='${a.id}'`);
+  ok((await save('R1', 30, 0)).error === 'no_try', 'Ergebnis nach 5 Minuten wird nicht angenommen');
+  // zählender Sprint im Modul beendet die Einstufung
+  await db.exec(`update students set set_id='T1', stage=1, place_try_set=null where id='${a.id}'`);
+  ok((await state()).place.module === 'T', 'T1: Einstufung offen');
+  await as('authenticated',T1,`select teacher_open_window($1,12)`,[k.id]);
+  await as('anon',null,`select student_save($1,'sprint','T1',5,3,'[]'::jsonb)`,[tok]);
+  ok((await state()).place === null && (await stu()).placed.includes('T'), 'erster Unterrichtssprint im Modul beendet die Einstufung');
+  // Einstufungssprints zählen nicht als Sprint
+  const rows = await as('authenticated',T1,`select mode, skipped, in_class from sprints where student_id=$1 and mode='einstufung' order by id`,[a.id]);
+  ok(rows.length === 5 && rows.map(r => r.skipped).join() === 'true,true,false,true,false' && rows.every(r => !r.in_class), 'Einstufungen gespeichert, Lehrkraft sieht übersprungen');
+  // Satz in der Mitte des Moduls: keine Einstufung; Lehrkraft gibt sie frei, indem sie den ersten Satz setzt und das Modul entfernt
+  await db.exec(`update students set set_id='B3', stage=1 where id='${a.id}'`);
+  ok((await state()).place === null, 'mitten im Modul: keine Einstufung');
+  await as('authenticated',T1,`update students set set_id='A1', stage=1, placed = placed - 'A' where id=$1`,[a.id]);
+  ok((await state()).place.set === 'A1', 'Lehrkraft gibt Einstufung erneut frei');
+  let ee = null; try { await as('anon',null,`select _place_open($1)`,[a.id]); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call _place_open');
+  // Bestandskinder: Module mit zählenden Sprints gelten als eingestuft
+  const dsql = (await db.query(`select count(*)::int n from information_schema.columns where table_name='students' and column_name='placed'`)).rows[0].n;
+  ok(dsql === 1, 'Spalte placed vorhanden');
+}

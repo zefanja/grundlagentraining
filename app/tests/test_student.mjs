@@ -285,4 +285,37 @@ ok(errs6.length===0,'keine Skriptfehler Teil 6 '+errs6.join('|'));
   ok(stopped===1,'Kamera danach ausgeschaltet');
   ok(errs7.length===0,'keine Skriptfehler Teil 7 '+errs7.join('|'));
 }
+// ---- Teil 8: Einstufung in der App ----
+{
+  const [st8]=await as('authenticated',T1,`insert into students(class_id,code,set_id,tap_rate,goal_app) values ($1,'EIN','A1',120,4) returning *`,[cls6.id]);
+  const PIN8=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st8.id]))[0].j.pin;
+  const dom8=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#p='+PIN8,pretendToBeVisual:true,beforeParse(w){
+    let clock=0; w.__clock=v=>clock=v; w.__adv=d=>clock+=d; w.performance.now=()=>clock;
+    w.requestAnimationFrame=cb=>setTimeout(()=>cb(clock),5); w.cancelAnimationFrame=id=>clearTimeout(id);
+    w.fetch=async(url,opts)=>{const fn=url.split('/rpc/')[1];const a=JSON.parse(opts.body);const keys=Object.keys(a);
+      const sql=`select public.${fn}(${keys.map((k,i)=>k+'=>$'+(i+1)+(k==='p_attempts'?'::jsonb':'')).join(',')}) j`;
+      const vals=keys.map(k=>k==='p_attempts'?JSON.stringify(a[k]):a[k]);
+      const rows=await as('anon',null,sql,vals); return {ok:true,status:200,json:async()=>rows[0].j};};
+  }});
+  const w8=dom8.window,d8=w8.document;const errs8=[];w8.addEventListener('error',e=>errs8.push(e.message));
+  const press8=k=>{const b=d8.querySelector(`.pad button[data-k="${k}"]`);if(!b)throw new Error('no key '+k);b.dispatchEvent(new w8.MouseEvent('pointerdown',{bubbles:true}))};
+  const prob8=()=>d8.querySelector('#prob').textContent.split(' =')[0];
+  await sleep(700);
+  ok(d8.body.textContent.includes('Einstufung · Plus und Minus')&&d8.querySelector('#place')&&!d8.querySelector('#go'),'Einstufungskarte statt Sprint-Knöpfen');
+  ok(/mindestens 2 richtige/.test(d8.body.textContent),'nötige Anzahl angezeigt (halbes Ziel)');
+  w8.__clock(0); d8.querySelector('#place').click(); await sleep(2900);
+  ok(d8.querySelector('#secs').textContent==='30','30 Sekunden');
+  for(let i=0;i<3;i++){ const t=prob8(); ok(/^\d+ [+−] \d+$/.test(t),'nur Aufgaben aus A1: '+t); w8.__adv(1200); for(const ch of String(solve(t))) press8(ch); press8('ok'); await sleep(450); }
+  w8.__adv(30001); await sleep(700);
+  ok(d8.body.textContent.includes('A1 übersprungen')&&d8.querySelector('#next'),'A1 übersprungen, weiter mit A2');
+  d8.querySelector('#next').click(); await sleep(2900);
+  w8.__adv(1200); press8('ok'); await sleep(50); w8.__adv(1200); press8('ok'); await sleep(50);
+  w8.__adv(30001); await sleep(700);
+  ok(d8.body.textContent.includes('Hier fängst du an: A2'),'A2 nicht bestanden: Start in A2');
+  const r8=(await db.query(`select set_id, stage, placed from students where id=$1`,[st8.id])).rows[0];
+  ok(r8.set_id==='A2'&&r8.stage===1&&JSON.stringify(r8.placed)==='["A"]','DB: '+JSON.stringify(r8));
+  d8.querySelector('#home').click(); await sleep(500);
+  ok(d8.querySelector('#go')&&!d8.querySelector('#place'),'danach normales Training, keine Einstufung mehr');
+  ok(errs8.length===0,'keine Skriptfehler Teil 8 '+errs8.join('|'));
+}
 process.exit();
