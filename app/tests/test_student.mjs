@@ -256,4 +256,33 @@ ok(r6.in_class===true&&r6.solo===true&&r6.correct===3,'DB: Wertungssprint '+JSON
 d6.querySelector('#home').click(); await sleep(500);
 ok(d6.body.textContent.includes('Der nächste geht ab')&&!d6.querySelector('#solo'),'danach: nächster erst in 3 Stunden');
 ok(errs6.length===0,'keine Skriptfehler Teil 6 '+errs6.join('|'));
+// ---- Teil 7: Anmelden per Kamera (Kamera und QR-Erkennung simuliert) ----
+{
+  const [st7]=await as('authenticated',T1,`insert into students(class_id,code,set_id,tap_rate) values ($1,'CAM','A1',120) returning *`,[cls6.id]);
+  const PIN7=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st7.id]))[0].j.pin;
+  let detects=0, stopped=0;
+  const dom7=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html',pretendToBeVisual:true,beforeParse(w){
+    w.requestAnimationFrame=cb=>setTimeout(()=>cb(0),5); w.cancelAnimationFrame=id=>clearTimeout(id);
+    const track={stop(){stopped++},applyConstraints:async()=>{}};
+    Object.defineProperty(w.navigator,'mediaDevices',{value:{getUserMedia:async c=>{w.__constraints=c;return{getTracks:()=>[track],getVideoTracks:()=>[track]}}}});
+    w.HTMLMediaElement.prototype.play=async()=>{};
+    Object.defineProperty(w.HTMLVideoElement.prototype,'videoWidth',{get:()=>1920});
+    Object.defineProperty(w.HTMLVideoElement.prototype,'videoHeight',{get:()=>1080});
+    // erst nichts, dann ein fremder QR-Code, dann die Karte
+    w.BarcodeDetector=class{static async getSupportedFormats(){return['qr_code']} async detect(){detects++;return detects<3?[]:detects<5?[{rawValue:'https://example.org/'}]:[{rawValue:'https://x.test/schueler.html#p='+PIN7}]}};
+    w.fetch=async(url,opts)=>{const fn=url.split('/rpc/')[1];const a=JSON.parse(opts.body);const keys=Object.keys(a);
+      const sql=`select public.${fn}(${keys.map((k,i)=>k+'=>$'+(i+1)+(k==='p_attempts'?'::jsonb':'')).join(',')}) j`;
+      const vals=keys.map(k=>k==='p_attempts'?JSON.stringify(a[k]):a[k]);
+      const rows=await as('anon',null,sql,vals); return {ok:true,status:200,json:async()=>rows[0].j};};
+  }});
+  const w7=dom7.window,d7=w7.document;const errs7=[];w7.addEventListener('error',e=>errs7.push(e.message));
+  await sleep(400);
+  d7.querySelector('#scan').click(); await sleep(350);
+  ok(w7.__constraints&&w7.__constraints.video.width.ideal===1920,'Kamera: hohe Auflösung angefragt');
+  ok(/kein QR-Code einer Zugangskarte/.test(d7.body.textContent),'fremder QR-Code: Hinweis');
+  await sleep(500);
+  ok(d7.body.textContent.includes('Hallo CAM'),'Karte gescannt: angemeldet');
+  ok(stopped===1,'Kamera danach ausgeschaltet');
+  ok(errs7.length===0,'keine Skriptfehler Teil 7 '+errs7.join('|'));
+}
 process.exit();

@@ -280,33 +280,64 @@ function stopCamera() { if (camStream) { camStream.getTracks().forEach(t => t.st
 function loadJsQR() {
   return window.jsQR ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/jsQR.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
 }
+// QR-Erkennung: eingebauter BarcodeDetector (Android/Chrome), sonst jsQR. Frühere Version verkleinerte jedes
+// Bild auf 480 px; dann war der QR-Code der Karte in normalem Abstand nur ~30 px groß und wurde nicht erkannt.
+// Jetzt abwechselnd: ganzes Bild (bis 960 px) und Bildmitte (Sucherrahmen) in voller Auflösung.
+async function qrDetector() {
+  try {
+    if (!('BarcodeDetector' in window)) return null;
+    const f = await window.BarcodeDetector.getSupportedFormats();
+    return f.includes('qr_code') ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+  } catch (e) { return null; }
+}
 async function viewScan() {
   stopAll();
   app.innerHTML = `<div class="top"><b>Karte scannen</b><button class="link" id="back" style="color:#fff">zurück</button></div>
     <div class="body" style="display:flex;flex-direction:column;align-items:center;gap:12px">
-      <video id="cam" playsinline muted style="width:100%;max-height:60vh;border-radius:16px;background:#000;object-fit:cover"></video>
-      <p class="muted" id="sm">Halte den QR-Code deiner Zugangskarte vor die Kamera.</p></div>`;
+      <div style="position:relative;width:100%">
+        <video id="cam" playsinline muted autoplay style="display:block;width:100%;max-height:60vh;border-radius:16px;background:#000;object-fit:cover"></video>
+        <div aria-hidden="true" style="position:absolute;left:50%;top:50%;width:min(60%,40vh);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid rgba(255,255,255,.9);border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.25)"></div>
+      </div>
+      <p class="muted" id="sm" style="text-align:center">Halte den QR-Code deiner Zugangskarte in den Rahmen.</p></div>`;
   $('#back').onclick = () => viewLogin();
+  let det = null;
   try {
-    await loadJsQR();
-    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    det = await qrDetector();
+    if (!det) await loadJsQR();
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
   } catch (e) { $('#sm').textContent = 'Kamera nicht verfügbar. Tippe deine PIN ein.'; return; }
-  const v = $('#cam'); v.srcObject = camStream; await v.play().catch(() => {});
-  const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+  const track = camStream.getVideoTracks()[0];
+  try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+  const v = $('#cam'); if (!v) return stopCamera();
+  v.srcObject = camStream; await v.play().catch(() => {});
+  let n = 0, other = false, cv = null, cx = null;
+  // jsQR: ungerade Durchläufe die Bildmitte (Quadrat, 60 % der kurzen Seite), gerade das ganze Bild
+  const jsqr = () => {
+    if (!cv) { cv = document.createElement('canvas'); cx = cv.getContext('2d', { willReadFrequently: true }); }
+    const vw = v.videoWidth, vh = v.videoHeight;
+    let sx = 0, sy = 0, sw = vw, sh = vh;
+    if (n % 2) { sw = sh = Math.round(Math.min(vw, vh) * 0.6); sx = (vw - sw) / 2; sy = (vh - sh) / 2; }
+    const scale = Math.min(1, 960 / Math.max(sw, sh)), w = Math.round(sw * scale), h = Math.round(sh * scale);
+    cv.width = w; cv.height = h; cx.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
+    const c = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: n % 6 === 5 ? 'attemptBoth' : 'dontInvert' });
+    return c ? c.data : null;
+  };
   const tick = async () => {
     if (!camStream) return;
     if (v.videoWidth) {
-      const w = 480, h = Math.round(v.videoHeight * 480 / v.videoWidth); cv.width = w; cv.height = h;
-      cx.drawImage(v, 0, 0, w, h);
-      const code = window.jsQR(cx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' });
-      const L = code && parseLogin(code.data);
+      n++;
+      let data = null;
+      try { data = det ? ((await det.detect(v))[0] || {}).rawValue || null : jsqr(); } catch (e) { data = null; }
+      if (!camStream) return;
+      const L = data && parseLogin(data);
       if (L) {
         stopCamera();
         app.innerHTML = '<div class="stage"><div class="note">Anmelden…</div></div>'; const err = await doLogin(L.p); if (err) viewLogin(err);
         return;
       }
+      if (data && !other) { other = true; const sm = $('#sm'); if (sm) sm.textContent = 'Das ist kein QR-Code einer Zugangskarte. Halte den Code deiner Karte in den Rahmen.'; }
     }
-    timers.push(setTimeout(tick, 160));
+    timers.push(setTimeout(tick, 100));
   };
   tick();
 }
