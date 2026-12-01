@@ -51,6 +51,12 @@ ok(sp.length === 60 && g78.every(f => f.lv === 3) && sp.filter(f => f.s === 'G3'
 ok(S.facts('Q1').every(f => !f.lv) && S.adapt(S.facts('Q1'), new Map()).length === S.facts('Q1').length, 'endliche Sätze (Q1) ohne Stufen');
 ok(S.keyLabel('T1|4') === 'durch 4' && S.keyLabel('D4|m-cm') === 'm → cm' && S.keyLabel('N2|3·4') === 'wie 3 · 4' && S.keyLabel('7 · 8') === '7 · 8', 'lesbare Schlüssel für die Lehrer-App');
 
+// App-Icon und Manifest (Sattelfest)
+{ const man = JSON.parse(fs.readFileSync(P + 'web/manifest.webmanifest', 'utf8'));
+  const files = man.icons.map(i => i.src).concat(['icon-180.png']);
+  ok(man.name === 'Sattelfest' && man.start_url === 'schueler.html' && files.every(f => fs.existsSync(P + 'web/' + f)) && man.icons.some(i => i.purpose === 'maskable'), 'Manifest: Name, Start, alle Icons vorhanden');
+  ok(['index', 'schueler', 'lehrer'].every(f => { const h = fs.readFileSync(P + 'web/' + f + '.html', 'utf8'); return h.includes('rel="manifest"') && h.includes('href="icon.svg"') && h.includes('icon-180.png') && /<title>Sattelfest/.test(h); }), 'Alle Seiten: Titel Sattelfest, Icon und Manifest verlinkt'); }
+
 // ---- Schüler-App ----
 const db = new PGlite({ extensions: { pgcrypto } });
 const T1ID = '11111111-1111-1111-1111-111111111111';
