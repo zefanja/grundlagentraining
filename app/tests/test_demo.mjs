@@ -66,9 +66,9 @@ const html = fs.readFileSync(P + 'web/lehrer.html', 'utf8')
 const T = { fact_memory: [], classes: [{ id: 'real', name: 'G6a', join_code: 'X', created_at: '0', schedule: [], is_demo: false, paper: false }], students: [], sprints: [] };
 let id = 1; const rpcCalls = [];
 class B { constructor(t) { this.t = t; this.f = []; this.op = 'select'; }
-  select() { return this } insert(p) { this.op = 'insert'; this.p = Array.isArray(p) ? p : [p]; return this } update(p) { this.op = 'update'; this.p = p; return this } delete() { this.op = 'delete'; return this }
+  select(c, o) { this.cnt = !!(o && o.count); return this } neq(k, v) { this.f.push((r) => r[k] !== v); return this } limit() { return this } insert(p) { this.op = 'insert'; this.p = Array.isArray(p) ? p : [p]; return this } update(p) { this.op = 'update'; this.p = p; return this } delete() { this.op = 'delete'; return this }
   eq(k, v) { this.f.push((r) => r[k] === v); return this } in(k, v) { this.f.push((r) => v.includes(r[k])); return this } gte(k, v) { this.f.push((r) => r[k] >= v); return this } order() { return this } range(a, b) { this.rng = [a, b]; return this } single() { return this }
-  then(res, rej) { const m = T[this.t].filter((r) => this.f.every((f) => f(r))); return Promise.resolve({ data: this.rng ? m.slice(this.rng[0], this.rng[1] + 1) : m, error: null }).then(res, rej); } }
+  then(res, rej) { const m = T[this.t].filter((r) => this.f.every((f) => f(r))); return Promise.resolve({ data: this.rng ? m.slice(this.rng[0], this.rng[1] + 1) : m, error: null, count: this.cnt ? m.length : null }).then(res, rej); } }
 const rpc = (fn, a) => {
   rpcCalls.push(fn);
   if (fn === 'teacher_demo_load') {

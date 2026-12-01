@@ -18,7 +18,7 @@ const T = { classes: [{ id: 'c1', name: '6a', join_code: 'K7M3QX', created_at: '
   students: [{ id: 's1', class_id: 'c1', code: 'AB23', grp: 'B', write_rate: 0, tap_rate: 0, goal_paper: 0, goal_app: 0, set_id: 'A1', stage: 1, since: '2026-11-01', done: [], diag: [], has_pin: true }], sprints: [] };
 const sent = []; let id = 1;
 class B { constructor(t) { this.t = t; this.f = []; this.op = 'select'; this.p = null; this.one = false; }
-  select() { return this } insert(p) { this.op = 'insert'; this.p = Array.isArray(p) ? p : [p]; return this } update(p) { this.op = 'update'; this.p = p; return this } delete() { this.op = 'delete'; return this }
+  select() { return this } neq() { return this } limit() { return this } insert(p) { this.op = 'insert'; this.p = Array.isArray(p) ? p : [p]; return this } update(p) { this.op = 'update'; this.p = p; return this } delete() { this.op = 'delete'; return this }
   eq(k, v) { this.f.push((r) => r[k] === v); return this } in(k, v) { this.f.push((r) => v.includes(r[k])); return this } gte() { return this } order() { return this } range() { return this } single() { this.one = true; return this }
   exec() { const tb = T[this.t]; if (this.p) sent.push(JSON.stringify({ t: this.t, op: this.op, p: this.p }));
     if (this.op === 'insert') { const rows = this.p.map((r) => ({ id: 'n' + id++, grp: 'B', write_rate: 0, tap_rate: 0, goal_paper: 0, goal_app: 0, set_id: 'A1', stage: 1, since: '2026-11-30', done: [], diag: [], has_pin: false, ...r })); tb.push(...rows); return this.one ? rows[0] : rows; }

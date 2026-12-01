@@ -13,10 +13,11 @@ const T={classes:[{id:'c1',name:'6b',join_code:'K7M3QX',created_at:'1',paper:tru
  sprints:[], fact_memory:[{student_id:'s1',fact:'7 · 8',set_id:'M7',stability:2,last_review:add(today,-12),due:add(today,-10),reps:3,lapses:2},{student_id:'s1',fact:'3 · 4',set_id:'M5',stability:40,last_review:add(today,-3),due:add(today,37),reps:4,lapses:0},{student_id:'s2',fact:'2 + 2',set_id:'A3',stability:5,last_review:today,due:add(today,5),reps:1,lapses:0}]};
 let id=1;for(let i=10;i>=0;i--){T.sprints.push({id:id++,student_id:'s1',d:add(today,-i),set_id:'M5',correct:28+i%3,errors:1,kind:'T',medium:'papier',mode:'sprint',created_at:add(today,-i)});T.sprints.push({id:id++,student_id:'s1',d:add(today,-i),set_id:'M5',correct:24+(10-i),errors:0,kind:'T',medium:'app',mode:'sprint',in_class:true,created_at:add(today,-i)+'z'});}
 T.sprints.push({id:id++,student_id:'s1',d:today,set_id:'M5',correct:33,errors:0,kind:'T',medium:'app',mode:'sprint',in_class:true,solo:true,created_at:today+'zz'});
+for(let i=0;i<1500;i++) T.sprints.push({id:id++,student_id:'s1',d:add(today,-(i%50)),set_id:'M5',correct:5,errors:0,kind:'T',medium:'app',mode:'ueben',in_class:false,solo:false,created_at:add(today,-(i%50))+'u'});
 T.sprints.push({id:id++,student_id:'s1',d:add(today,-30),set_id:'M1',correct:20,errors:0,kind:'T',medium:'app',mode:'einstufung',in_class:false,skipped:true,created_at:add(today,-30)});
 const calls=[];
 class B{constructor(t){this.t=t;this.f=[];this.op='select';this.p=null;this.one=false;this.rng=null}
- select(){return this} insert(p){this.op='insert';this.p=Array.isArray(p)?p:[p];return this} update(p){this.op='update';this.p=p;return this} delete(){this.op='delete';return this}
+ select(c,o){this.cnt=!!(o&&o.count);this.head=!!(o&&o.head);return this} neq(k,v){this.f.push(r=>r[k]!==v);return this} limit(n){this.lim=n;return this} insert(p){this.op='insert';this.p=Array.isArray(p)?p:[p];return this} update(p){this.op='update';this.p=p;return this} delete(){this.op='delete';return this}
  eq(k,v){this.f.push(r=>r[k]===v);return this} in(k,v){this.f.push(r=>v.includes(r[k]));return this} gte(k,v){this.f.push(r=>r[k]>=v);return this}
  order(){return this} range(a,b){this.rng=[a,b];return this} single(){this.one=true;return this}
  exec(){const tb=T[this.t];calls.push(this.op+':'+this.t);
@@ -24,12 +25,13 @@ class B{constructor(t){this.t=t;this.f=[];this.op='select';this.p=null;this.one=
   const m=tb.filter(r=>this.f.every(f=>f(r)));
   if(this.op==='update'){m.forEach(r=>Object.assign(r,this.p));return m}
   if(this.op==='delete'){T[this.t]=tb.filter(r=>!m.includes(r));return m}
-  return this.rng?m.slice(this.rng[0],this.rng[1]+1):m}
- then(res,rej){return Promise.resolve({data:this.exec(),error:null}).then(res,rej)}}
+  this.total=m.length; let out=this.rng?m.slice(this.rng[0],this.rng[1]+1):m; if(this.lim!=null) out=out.slice(0,this.lim); return this.head?null:out}
+ then(res,rej){const data=this.exec();return Promise.resolve({data,error:null,count:this.cnt?this.total:null}).then(res,rej)}}
 const rpcs={teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return a.p_correct===41?{ok:true,id:9999,student:{advanced:'set',checks:['M4'],set_id:'A7',stage:1,since:today,since_sprint:9999,done:[{set:'A6',d:today,checks:[]}]}}:{ok:true}},teacher_new_pin:a=>{calls.push('pin:'+a.p_student);return{pin:'0'+String(1000000+id++).slice(-7)}},
  teacher_fact_stats:a=>[{fact:'G2|3·7',set_id:'G2',n:10,errors:5,median_ms:4200,e_fakt:3,e_stelle:2,e_vz:0},{fact:'D3|2·4',set_id:'D3',n:8,errors:4,median_ms:5000,e_fakt:1,e_stelle:3,e_vz:0},{fact:'N2|3·4',set_id:'N2',n:6,errors:3,median_ms:3000,e_fakt:0,e_stelle:0,e_vz:2},{fact:'7 · 8',set_id:'M7',n:12,errors:4,median_ms:3800},{fact:'56 : 8',set_id:'M7',n:6,errors:1,median_ms:3100},{fact:'4 · 6',set_id:'M5',n:9,errors:0,median_ms:1200},{fact:'8 + 5',set_id:'A6',n:5,errors:1,median_ms:2400}]};
 const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/lehrer.html#erfassen',pretendToBeVisual:true,beforeParse(w){
  w.__fake={auth:{getSession:async()=>({data:{session:{user:{id:'t'}}}}),signOut:async()=>{}},from:t=>new B(t),rpc:(fn,a)=>Promise.resolve({data:rpcs[fn](a),error:null})};
+ w.__blobs=[]; w.URL.createObjectURL=b=>{w.__blobs.push(b);return 'blob:x'};
  w.ResizeObserver=class{constructor(cb){this.cb=cb}observe(){setTimeout(()=>this.cb(),0)}disconnect(){}};
  w.print=()=>calls.push('print'); w.confirm=()=>true;
  Object.defineProperty(w.HTMLElement.prototype,'clientWidth',{get(){return 700}});Object.defineProperty(w.HTMLElement.prototype,'clientHeight',{get(){return 300}});
@@ -55,6 +57,7 @@ ok(d.querySelector('#chart').innerHTML.includes('polyline'),'chart drawn');
 ok(d.querySelector('#chart').innerHTML.includes('Ziel App'),'two goals');
 ok(d.querySelector('#chart').innerHTML.includes('Wertungssprint (selbst)')&&d.body.textContent.includes('App · Wertungssprint (selbst)'),'Wertungssprint in Kurve und Einträgen gekennzeichnet');
 ok(d.querySelector('#stufacts table')!=null,'student facts table');
+ok(/Üben ohne Zeit \(App\): 1500-mal/.test(d.querySelector('#stuprac').textContent)&&![...d.querySelectorAll('table td')].some(td=>td.textContent==='5'&&/Üben/.test(td.parentNode.textContent)),'Üben-Einträge: nicht mitgeladen, als Hinweis beim Kind '+d.querySelector('#stuprac').textContent);
 ok(/Übersprungen: M1/.test(d.body.textContent)&&d.body.textContent.includes('Einstufung (30 s) · übersprungen'),'Einstufung: übersprungene Sätze und Eintrag');
 { const s1=T.students.find(x=>x.id==='s1'), keep={set_id:s1.set_id,stage:s1.stage,since:s1.since,since_sprint:s1.since_sprint,placed:s1.placed};
   w.confirm=()=>true; click('[data-act=replace]'); await sleep(100);
@@ -106,4 +109,10 @@ ok(d.body.textContent.includes('Dienstag'),'Stundenplan angezeigt');
 click('[data-act=delsched]'); await sleep(100);
 ok(T.classes[0].schedule.length===0,'Zeit entfernt');
 ok(errs.length===0,'no errors '+errs.join(' | '));
+// Export: alle Einträge der Klasse inklusive „Üben ohne Zeit“, über mehrere Seiten zu 1000 geladen
+await go('verwalten'); await sleep(150);
+click('[data-act=csv]'); await sleep(300);
+{ const b=w.__blobs[w.__blobs.length-1]; const csv=b?await new Promise(r=>{const fr=new w.FileReader();fr.onload=()=>r(fr.result);fr.readAsText(b);}):'';
+  const lines=csv.replace(/^\uFEFF/,'').split('\n').filter(Boolean), want=T.sprints.filter(r=>['s1','s2'].includes(r.student_id)).length;
+  ok(lines.length-1===want&&lines.filter(l=>l.includes(';ueben;')).length===1500,'CSV-Export: '+(lines.length-1)+' von '+want+' Einträgen, davon 1500 Üben (mehrere Seiten)'); }
 process.exit();
