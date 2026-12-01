@@ -159,10 +159,10 @@ ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascad
 // ---- Automatischer Stufen-/Satzwechsel und Kontrollen ----
 {
   const [k] = await as('authenticated',T1,`insert into classes(name) values ('auto') returning *`);
-  const [a] = await as('authenticated',T1,`insert into students(class_id,code,write_rate,tap_rate) values ($1,'AU',90,120) returning *`,[k.id]);
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,write_rate,tap_rate) values ($1,'AU',90,90) returning *`,[k.id]);
   const paper = async (d, c, e) => (await as('authenticated',T1,`select teacher_paper($1,$2,'T',(select set_id from students where id=$1),$3,$4) j`,[a.id,d,c,e]))[0].j;
   const stu = async () => (await as('authenticated',T1,`select set_id, stage, since, since_sprint, done from students where id=$1`,[a.id]))[0];
-  // Ziel Papier = 90 / 2,5 = 36, Ziel App = 120 / 4 = 30
+  // Ziel Papier = 90 / 2,5 = 36, Ziel App = 90 / 3 = 30
   let j = await paper('2026-11-02', 20, 0);
   ok(j.student.advanced === null && (await stu()).stage === 1, 'Akquisition: 1× fehlerfrei reicht nicht');
   j = await paper('2026-11-03', 22, 1);
@@ -212,12 +212,44 @@ ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascad
   ok(JSON.stringify(j.student.checks) === '["A1"]' && (await stu()).done[0].checks.length === 3, 'Papier: 28-Tage-Kontrolle bestanden, Satz gefestigt');
   j = await paper(addDaysSql(-1), 41, 0);
   ok(j.student.checks.length === 0, 'nach 3 Kontrollen keine weitere');
-  // letzter Satz M7: fertig, bleibt M7
+  let ee0;
+  // nach M7 geht es mit Modul R weiter
   await db.exec(`update students set set_id = 'M7', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
   await as('authenticated',T1,`select teacher_paper($1,'2026-10-01','T','M7',37,0)`,[a.id]);
   j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-02','T','M7',37,0) j`,[a.id]))[0].j;
   st = await stu();
-  ok(j.student.advanced === 'fertig' && st.set_id === 'M7' && st.done.some(x => x.set === 'M7'), 'M7 abgeschlossen: alle Sätze geschafft');
+  ok(j.student.advanced === 'set' && st.set_id === 'G1' && st.stage === 1 && st.done.some(x => x.set === 'M7'), 'M7 abgeschlossen: weiter mit G1');
+  // G7 → R1; Ziel in G7 ist niedriger (längere Antworten): Papierziel bleibt, App-Ziel × 0,68
+  await db.exec(`update students set set_id = 'G7', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
+  await as('authenticated',T1,`select teacher_paper($1,'2026-10-03','T','G7',37,0)`,[a.id]);
+  j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-04','T','G7',37,0) j`,[a.id]))[0].j;
+  st = await stu();
+  ok(j.student.advanced === 'set' && st.set_id === 'R1', 'G7 abgeschlossen: weiter mit R1');
+  await db.exec(`update students set goal_app = 40 where id = '${a.id}'`);
+  const gg = (await db.query(`select _goal($1,'app','A1') a, _goal($1,'app','G7') g7, _goal($1,'app','G3') g3, _goal($1,'papier','G7') p, _goal($1,'papier') p0`, [a.id])).rows[0];
+  ok(gg.a === 40 && gg.g7 === 22 && gg.g3 === 33 && gg.p === gg.p0, 'App-Ziel pro Satz: 40 → G7 22, G3 33; Papier unverändert ' + JSON.stringify(gg));
+  await db.exec(`update students set goal_app = 0 where id = '${a.id}'`);
+  // gleiche Faktoren in shared.js und schema.sql, passend zu den Tipps pro Aufgabe
+  { const g = {}; new Function('globalThis', fs.readFileSync(new URL('../web/shared.js', import.meta.url), 'utf8').replace(/\}\)\(typeof window[^\n]*$/, '})(globalThis);'))(g); const S = g.ST;
+    let same = true, fits = true, info = [];
+    for (const id of S.IDS) {
+      const sql = +(await db.query(`select _set_factor($1) f`, [id])).rows[0].f, js = S.SET_FACTOR[id] || 1;
+      if (Math.abs(sql - js) > 1e-9) same = false;
+      const F = S.facts(id), taps = F.reduce((t, f) => t + (f.fmt === 'rest' ? 2 : String(f.r).length + (f.hold ? 0.7 : 0)), 0) / F.length;
+      const want = id[0] === 'A' || id[0] === 'M' ? 1 : 3 / (taps + 1.65);
+      if (Math.abs(want - js) > 0.03) { fits = false; info.push(id + ' ' + want.toFixed(2)); }
+    }
+    ok(same, 'Zielfaktoren gleich in shared.js und schema.sql');
+    ok(fits, 'Zielfaktoren passen zu den Tipps pro Aufgabe ' + info.join(', '));
+  }
+  // letzter Satz R4: fertig, bleibt R4
+  await db.exec(`update students set set_id = 'R4', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
+  await as('authenticated',T1,`select teacher_paper($1,'2026-10-05','T','R4',37,0)`,[a.id]);
+  j = (await as('authenticated',T1,`select teacher_paper($1,'2026-10-06','T','R4',37,0) j`,[a.id]))[0].j;
+  st = await stu();
+  ok(j.student.advanced === 'fertig' && st.set_id === 'R4' && st.done.some(x => x.set === 'R4'), 'R4 abgeschlossen: alle Sätze geschafft');
+  ee0 = null; try { await db.exec(`update students set set_id = 'R5' where id = '${a.id}'`); } catch (x) { ee0 = x; }
+  ok(!!ee0, 'Satz R5 gibt es nicht');
   let ee = null; try { await as('authenticated',T2,`select teacher_paper($1,'2026-10-03','T','M7',37,0)`,[a.id]); } catch (x) { ee = x; }
   ok(!!ee, 'andere Lehrkraft kann keine Papierwerte eintragen');
   for (const f of [`_advance('${a.id}', 1)`, `_goal('${a.id}', 'app')`]) { ee = null; try { await as('anon',null,`select ${f}`); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call ' + f.split('(')[0]); }
@@ -227,7 +259,7 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
 // ---- FSRS: Gedächtnis pro Fakt ----
 {
   const [k] = await as('authenticated',T1,`insert into classes(name) values ('fsrs') returning *`);
-  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'FS',120) returning *`,[k.id]);  // App-Ziel 30 → 2000 ms pro Aufgabe
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'FS',90) returning *`,[k.id]);  // App-Ziel 30 → 2000 ms pro Aufgabe
   const pin = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[a.id]))[0].j.pin;
   const tok = (await as('anon',null,`select student_login_pin($1) j`,[pin]))[0].j.token;
   const save = async (mode, att) => (await as('anon',null,`select student_save($1,$2,'M4',10,1,$3::jsonb) j`,[tok,mode,JSON.stringify(att)]))[0].j;
