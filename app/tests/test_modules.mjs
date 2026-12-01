@@ -33,6 +33,8 @@ const n2 = S.facts('N2').find(f => f.t === '(−3) · 4');
 ok(S.gError(n2, 12) === 'vorzeichen' && S.gError(n2, -15) === 'fakt', 'N2: Vorzeichenfehler vs. Faktenfehler');
 const d3 = S.facts('D3', null, rnd).find(f => f.t === '0,2 · 0,4');
 ok(d3 && S.gError(d3, 0.8) === 'stelle' && S.gError(d3, 0.06) === 'fakt' && d3.base.t === '2 · 4', 'D3: Kommafehler vs. Faktenfehler, Grundaufgabe 2 · 4');
+const d1 = S.facts('D1', null, rnd).find(f => f.lv === 2 && f.t.includes('·'));
+ok(S.gError(d1, d1.r / 10) === 'stelle' && S.gError(d1, d1.r + 7) === null && S.gError({ t: '7 · 8', r: 56, s: 'M7' }, 54) === null && S.gError({ fmt: 'janein', a: 'j', s: 'T1' }, 'n') === null, 'Fehlerart: D1 ohne Grundaufgabe → stelle oder keine; 1×1 und Ja/Nein ohne Art');
 ok(S.keysFor('D2').join() === ',' && S.keysFor('N1').join() === '−' && S.keysFor('T3').length === 0, 'Zusatztasten: Komma in B/D, Minus in N');
 
 // Stufen nach Gedächtnis
@@ -78,7 +80,7 @@ async function student(code, set) {
   return { st, w, d, errs, press, prob, start: async () => { w.__clock(0); d.querySelector('#go').click(); await sleep(2700); }, end: async () => { w.__adv(60001); await sleep(700); } };
 }
 const fig = d => d.body.textContent.replace(/\s/g, '');
-const atts = async id => (await db.query(`select a.fact, a.set_id, a.given, a.given_t, a.ok from attempts a join sprints s on s.id = a.sprint_id where s.student_id = $1 order by a.id`, [id])).rows;
+const atts = async id => (await db.query(`select a.fact, a.set_id, a.given, a.given_t, a.err, a.ok from attempts a join sprints s on s.id = a.sprint_id where s.student_id = $1 order by a.id`, [id])).rows;
 const solveYN = t => { let m = t.match(/^(\d+) durch (\d+)\?$/); if (m) return +m[1] % +m[2] === 0 ? 'j' : 'n'; m = t.match(/^Primzahl: (\d+)\?$/); const n = +m[1]; if (n < 2) return 'n'; for (let k = 2; k * k <= n; k++) if (n % k === 0) return 'n'; return 'j'; };
 
 // T1: Ja/Nein-Tasten, falsche Antworten werden abgezogen
@@ -116,12 +118,18 @@ const solveYN = t => { let m = t.match(/^(\d+) durch (\d+)\?$/); if (m) return +
   let t = A.prob().split(' =')[0], r = calc(t); A.w.__adv(1500); typeNum(r);
   ok(A.prob().startsWith(t + ' ='), 'D2: nach der letzten Ziffer kurzes Nachwarten (' + t + ' = ' + S.fmtNum(r) + ')');
   await sleep(500); ok(!A.prob().startsWith(t + ' ='), 'D2: dann ohne OK weiter');
-  t = A.prob().split(' =')[0]; r = calc(t); A.w.__adv(1500); typeNum(r); if (!S.fmtNum(r).includes(',')) A.press(','); A.press('0'); await sleep(50);
-  t = A.prob().split(' =')[0]; r = calc(t); A.w.__adv(1500); A.press(','); for (const c of S.fmtNum(r).split(',')[1] || '0') A.press(c); A.press('ok');   // ohne führende 0 getippt
+  t = A.prob().split(' =')[0]; r = calc(t); A.w.__adv(1500); typeNum(r); if (!S.fmtNum(r).includes(',')) A.press(','); A.press('0'); await sleep(50);   // 1,10 statt 1,1
+  // Ergebnis unter 1 ohne führende 0 tippen (,3 → 0,3); andere Aufgaben normal mit OK
+  let n = 2, comma = null;
+  for (let i = 0; i < 12 && !comma; i++, n++) {
+    t = A.prob().split(' =')[0]; r = calc(t); A.w.__adv(1500);
+    if (r > 0 && r < 1) { comma = t; A.press(','); for (const c of S.fmtNum(r).split(',')[1]) A.press(c); A.press('ok'); }
+    else { for (const c of S.fmtNum(r)) A.press(c); A.press('ok'); }
+  }
   await A.end();
   const a = await atts(A.st.id);
-  ok(a.filter(x => x.set_id.startsWith('D')).length === 3 && a.slice(0, 2).every(x => x.ok), 'D2: 1,10 zählt wie 1,1 ' + JSON.stringify(a.slice(0, 3)));
-  ok(a.some(x => x.given_t && x.given_t.includes(',')), 'DB: Kommazahl als Text gespeichert');
+  ok(a.length === n && a.every(x => x.ok), 'D2: 1,10 zählt wie 1,1; ,3 wird 0,3 (' + n + ' Antworten, alle richtig) ' + JSON.stringify(a.filter(x => !x.ok)));
+  ok(!!comma && a.some(x => x.given_t && x.given_t.includes(',')), 'DB: Kommazahl als Text gespeichert (' + comma + ')');
   ok(A.errs.length === 0, 'D2: keine Skriptfehler ' + A.errs.join('|'));
 }
 // N2: Minus-Taste, Vorzeichenfehler zählt nicht bei der Grundaufgabe, Faktenfehler schon
@@ -136,6 +144,10 @@ const solveYN = t => { let m = t.match(/^(\d+) durch (\d+)\?$/); if (m) return +
   const nAtt = a.filter(x => x.set_id[0] === 'N'), base = a.filter(x => 'AM'.includes(x.set_id[0]));
   ok(nAtt.map(x => x.ok).join() === 'false,false,true', 'N-Sprint: Vorzeichen falsch, Betrag falsch, richtig (' + items.join(' | ') + ')');
   ok(base.length === 1 && !base[0].ok, 'N-Sprint: nur der Faktenfehler zählt auch bei der Grundaufgabe ' + JSON.stringify(base));
+  ok(nAtt.map(x => x.err || '-').join() === 'vorzeichen,fakt,-' && base[0].err === null, 'DB: Fehlerart gespeichert (vorzeichen, fakt; Grundaufgabe ohne Art)');
+  const st = await as('authenticated', T1ID, `select fact, errors, e_fakt, e_stelle, e_vz from teacher_fact_stats($1, $2)`, [cls.id, A.st.id]);
+  const sum = k => st.reduce((t, r) => t + r[k], 0);
+  ok(sum('e_vz') === 1 && sum('e_fakt') === 1 && sum('e_stelle') === 0, 'teacher_fact_stats: Fehler nach Art ' + JSON.stringify(st.filter(r => r.errors)));
   ok(A.errs.length === 0, 'N2: keine Skriptfehler ' + A.errs.join('|'));
 }
 // B1: Brüche gestapelt, fehlender Zähler

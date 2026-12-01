@@ -35,7 +35,7 @@ Danach folgen **Aufbaumodule**, Reihenfolge wie in der Tabelle. Die Sätze mit f
   - ab 10 Tagen: Stufe 3
 
   Wer lange nicht geübt hat, fällt wieder zurück.
-- **Fehlerarten:** Ein Faktenfehler (47 + 8 → 54, 0,4 · 0,2 → 0,06) zählt zusätzlich bei der Grundaufgabe im 1+1 bzw. 1×1. Stellen-, Komma- und Vorzeichenfehler (30 · 7 → 2100, 0,4 · 0,2 → 0,8, (−3) · 4 → 12) zählen nur beim Aufgabentyp.
+- **Fehlerarten:** Ein Faktenfehler (47 + 8 → 54, 0,4 · 0,2 → 0,06) zählt zusätzlich bei der Grundaufgabe im 1+1 bzw. 1×1. Stellen-, Komma- und Vorzeichenfehler (30 · 7 → 2100, 0,4 · 0,2 → 0,8, (−3) · 4 → 12) zählen nur beim Aufgabentyp. Die Fehlerart wird mit jeder Antwort gespeichert. Die Lehrer-App zeigt sie getrennt an: in der Faktenanalyse unter „Weitere Module“ je Aufgabentyp und als Übersicht je Modul (Anteil Fakten-, Stellen-, Vorzeichenfehler), außerdem in der Liste pro Kind.
 - **Eingabe:**
   - Ja/Nein-Sätze haben zwei große Tasten.
   - B und D haben eine Komma-Taste, N eine Minus-Taste.

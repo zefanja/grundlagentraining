@@ -25,7 +25,7 @@ class B{constructor(t){this.t=t;this.f=[];this.op='select';this.p=null;this.one=
   return this.rng?m.slice(this.rng[0],this.rng[1]+1):m}
  then(res,rej){return Promise.resolve({data:this.exec(),error:null}).then(res,rej)}}
 const rpcs={teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return a.p_correct===41?{ok:true,id:9999,student:{advanced:'set',checks:['M4'],set_id:'A7',stage:1,since:today,since_sprint:9999,done:[{set:'A6',d:today,checks:[]}]}}:{ok:true}},teacher_new_pin:a=>{calls.push('pin:'+a.p_student);return{pin:'0'+String(1000000+id++).slice(-7)}},
- teacher_fact_stats:a=>[{fact:'7 · 8',set_id:'M7',n:12,errors:4,median_ms:3800},{fact:'56 : 8',set_id:'M7',n:6,errors:1,median_ms:3100},{fact:'4 · 6',set_id:'M5',n:9,errors:0,median_ms:1200},{fact:'8 + 5',set_id:'A6',n:5,errors:1,median_ms:2400}]};
+ teacher_fact_stats:a=>[{fact:'G2|3·7',set_id:'G2',n:10,errors:5,median_ms:4200,e_fakt:3,e_stelle:2,e_vz:0},{fact:'D3|2·4',set_id:'D3',n:8,errors:4,median_ms:5000,e_fakt:1,e_stelle:3,e_vz:0},{fact:'N2|3·4',set_id:'N2',n:6,errors:3,median_ms:3000,e_fakt:0,e_stelle:0,e_vz:2},{fact:'7 · 8',set_id:'M7',n:12,errors:4,median_ms:3800},{fact:'56 : 8',set_id:'M7',n:6,errors:1,median_ms:3100},{fact:'4 · 6',set_id:'M5',n:9,errors:0,median_ms:1200},{fact:'8 + 5',set_id:'A6',n:5,errors:1,median_ms:2400}]};
 const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/lehrer.html#erfassen',pretendToBeVisual:true,beforeParse(w){
  w.__fake={auth:{getSession:async()=>({data:{session:{user:{id:'t'}}}}),signOut:async()=>{}},from:t=>new B(t),rpc:(fn,a)=>Promise.resolve({data:rpcs[fn](a),error:null})};
  w.ResizeObserver=class{constructor(cb){this.cb=cb}observe(){setTimeout(()=>this.cb(),0)}disconnect(){}};
@@ -57,6 +57,13 @@ await go('fakten'); await sleep(100);
 ok(d.querySelector('.hm')!=null&&d.querySelector('#worst table')!=null,'heatmap + worst');
 const cell=[...d.querySelectorAll('.hm td')].find(td=>td.textContent==='3,6');ok(!!cell,'7·8 family cell 3,6 s (weighted)');
 click('[data-act=op][data-o=A]');await sleep(100);ok(d.querySelector('.hm')!=null,'addition heatmap');
+click('[data-act=op][data-o=X]');await sleep(100);
+{ const rows=[...d.querySelectorAll('#hm tbody tr')].map(tr=>[...tr.children].map(td=>td.textContent));
+  const g2=rows.find(r=>r[0]==='wie 3 · 7'), d3=rows.find(r=>r[0]==='wie 2 · 4');
+  ok(g2&&g2[4]==='3'&&g2[5]==='2'&&d3&&d3[4]==='1'&&d3[5]==='3','Weitere Module: Fakt- und Stellenfehler je Aufgabentyp '+JSON.stringify(g2));
+  const mk=[...d.querySelectorAll('#errkinds tbody tr')].map(tr=>[...tr.children].map(td=>td.textContent.trim()).join(' ').replace(/\s+/g,' '));
+  ok(mk.length===3&&/^G Große Zahlen 5 3 60 % 2 40 % 0 0 %/.test(mk[1])&&/^N Negative Zahlen 3 0 0 % 0 0 % 2 67 % 1 33 %/.test(mk[2]),'Fehlerarten je Modul '+JSON.stringify(mk));
+  ok(/Faktenfehler/.test(d.querySelector('#worst').textContent)&&/Stellenwertfehler/.test(d.querySelector('#worst').textContent),'Erklärung der Fehlerarten'); }
 await go('verwalten');
 ok(!d.querySelector('main').textContent.includes('K7M3QX'),'kein Klassencode mehr in der Oberfläche');
 d.querySelector('#n-stu').value='03\n04\n01';click('[data-act=addstu]');await sleep(100);

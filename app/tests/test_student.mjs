@@ -175,9 +175,10 @@ for(let i=0;i<14;i++){
 w4.__adv(60001); await sleep(600);
 ok(nAuto>0&&nOk>0,'G3-Sprint: G3 sofort weiter, G1/G2 warten kurz ('+nAuto+' sofort, '+nOk+' mit Nachwarten, hier per OK)');
 ok(/13richtig1Fehler/.test(d4.body.textContent.replace(/\s/g,'')),'G3-Sprint: 13 richtig, 1 Fehler, verspätetes OK zählt nicht als Lücke');
-const at4=(await db.query(`select a.fact,a.set_id,a.given,a.ok from attempts a join sprints s on s.id=a.sprint_id where s.student_id=$1 order by a.id`,[st4.id])).rows;
+const at4=(await db.query(`select a.fact,a.set_id,a.given,a.err,a.ok from attempts a join sprints s on s.id=a.sprint_id where s.student_id=$1 order by a.id`,[st4.id])).rows;
 ok(at4.filter(r=>r.set_id[0]==='G').length===14&&at4.filter(r=>r.set_id[0]==='G').every(r=>/^G\d\|/.test(r.fact)),'DB: G-Antworten unter dem Schlüssel gespeichert '+JSON.stringify(at4.slice(0,2)));
 const baseErr=at4.filter(r=>r.set_id[0]==='A');
+ok(at4.filter(r=>r.set_id==='G3'&&!r.ok).every(r=>r.err==='fakt'),'DB: Fehlerart „fakt“ beim G3-Fehler gespeichert');
 ok(baseErr.length===1&&!baseErr[0].ok,'Faktenfehler bei '+faktT+' zählt auch bei der Grundaufgabe '+JSON.stringify(baseErr));
 const mem4=(await db.query(`select fact from fact_memory where student_id=$1`,[st4.id])).rows.map(r=>r.fact);
 ok(mem4.some(f=>f.startsWith('G3|'))&&mem4.includes(baseErr[0]&&baseErr[0].fact),'Gedächtnis: G-Schlüssel und Grundaufgabe');

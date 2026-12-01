@@ -174,6 +174,8 @@ alter table public.sprints drop constraint if exists sprints_set_id_check;
 alter table public.sprints add constraint sprints_set_id_check check (set_id ~ '^E[1-7]$' or set_id = any(public._set_ids()));
 -- Antwort als Text (Kommazahlen, negative Zahlen, Ja/Nein); given bleibt die ganze Zahl, falls es eine ist
 alter table public.attempts add column if not exists given_t text check (length(given_t) <= 12);
+-- Fehlerart in den Aufbaumodulen: fakt (Grundaufgabe falsch), stelle (Stellenwert/Komma), vorzeichen
+alter table public.attempts add column if not exists err text check (err in ('fakt', 'stelle', 'vorzeichen'));
 
 -- ---------------------------------------------------------------------
 -- Zeilenschutz (RLS): Lehrkräfte sehen nur eigene Klassen
@@ -343,10 +345,11 @@ begin
   end if;
 
   if jsonb_typeof(p_attempts) = 'array' then
-    insert into attempts(sprint_id, student_id, fact, set_id, given, given_t, ok, ms)
-    select spr, sid, left(x.f, 16), left(coalesce(x.s, p_set), 4), x.g, left(x.gt, 12), coalesce(x.ok, false),
+    insert into attempts(sprint_id, student_id, fact, set_id, given, given_t, err, ok, ms)
+    select spr, sid, left(x.f, 16), left(coalesce(x.s, p_set), 4), x.g, left(x.gt, 12),
+           case when x.e in ('fakt', 'stelle', 'vorzeichen') and not coalesce(x.ok, false) then x.e end, coalesce(x.ok, false),
            least(greatest(coalesce(x.ms, 0), 0), 600000)
-      from (select * from jsonb_to_recordset(p_attempts) as t(f text, s text, g int, gt text, ok boolean, ms int) limit 400) x
+      from (select * from jsonb_to_recordset(p_attempts) as t(f text, s text, g int, gt text, e text, ok boolean, ms int) limit 400) x
      where x.f is not null;
   end if;
   if p_mode in ('sprint', 'ueben') then
@@ -449,8 +452,9 @@ begin
         if coalesce(r->>'mode', 'sprint') in ('sprint', 'ueben') then
           perform _fsrs_update(sid, r->'a', 60000.0 / greatest(_goal(sid, 'app', r->>'s'), 1), (r->>'d')::date);
         end if;
-        insert into attempts(sprint_id, student_id, fact, set_id, given, given_t, ok, ms, created_at)
-        select spr, sid, left(x->>'f', 16), left(x->>'s', 4), (x->>'g')::int, left(x->>'gt', 12), (x->>'ok')::boolean,
+        insert into attempts(sprint_id, student_id, fact, set_id, given, given_t, err, ok, ms, created_at)
+        select spr, sid, left(x->>'f', 16), left(x->>'s', 4), (x->>'g')::int, left(x->>'gt', 12),
+               case when x->>'e' in ('fakt', 'stelle', 'vorzeichen') and not (x->>'ok')::boolean then x->>'e' end, (x->>'ok')::boolean,
                least(greatest((x->>'ms')::int, 0), 600000),
                ((r->>'d')::date + make_interval(hours => 8, mins => coalesce((r->>'t')::int, 0)))::timestamp at time zone 'Europe/Berlin'
           from (select * from jsonb_array_elements(r->'a') limit 200) t(x);
@@ -637,11 +641,15 @@ begin
 end $$;
 
 -- Faktenanalyse aus den App-Antworten (Klasse oder einzelnes Kind)
+-- e_fakt / e_stelle / e_vz: Fehler nach Art (nur Aufbaumodule, siehe attempts.err)
+drop function if exists public.teacher_fact_stats(uuid, uuid, int);
 create or replace function public.teacher_fact_stats(p_class uuid, p_student uuid default null, p_days int default 60)
-returns table(fact text, set_id text, n int, errors int, median_ms int)
+returns table(fact text, set_id text, n int, errors int, median_ms int, e_fakt int, e_stelle int, e_vz int)
 language sql stable security invoker set search_path = public as $$
   select a.fact, a.set_id, count(*)::int, count(*) filter (where not a.ok)::int,
-         (percentile_cont(0.5) within group (order by a.ms))::int
+         (percentile_cont(0.5) within group (order by a.ms))::int,
+         count(*) filter (where a.err = 'fakt')::int, count(*) filter (where a.err = 'stelle')::int,
+         count(*) filter (where a.err = 'vorzeichen')::int
     from attempts a join students s on s.id = a.student_id
    where s.class_id = p_class
      and (p_student is null or a.student_id = p_student)

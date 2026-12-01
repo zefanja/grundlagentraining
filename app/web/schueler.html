@@ -213,8 +213,9 @@ const whyText = f => isRest(f) ? S.restHint(f) : f.why || '';
 function record(att, extra, f, g, ms) {
   const ok = S.isRight(f, g);
   const gi = typeof g === 'number' && Number.isInteger(g) ? g : null;
-  att.push({ f: S.keyOf(f), s: f.s, g: gi, gt: gi === null && g != null ? String(buf).slice(0, 12) : undefined, ok, ms });
-  if (S.gError(f, g) === 'fakt' && f.base && f.base.s) extra.push({ f: f.base.t, s: f.base.s, g: null, ok: false, ms });
+  const e = ok ? null : S.gError(f, g);   // Fehlerart für die Lehrer-App (fakt, stelle, vorzeichen)
+  att.push({ f: S.keyOf(f), s: f.s, g: gi, gt: gi === null && g != null ? String(buf).slice(0, 12) : undefined, e: e || undefined, ok, ms });
+  if (e === 'fakt' && f.base && f.base.s) extra.push({ f: f.base.t, s: f.base.s, g: null, ok: false, ms });
   return ok;
 }
 function stopAll() { clearInput(); cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
