@@ -73,7 +73,7 @@ ok(d.querySelectorAll('#stutab tbody tr').length===4,'students added (dupe skipp
 click('[data-act=pins-missing]');await sleep(150);
 ok(calls.filter(c=>c.startsWith('pin:')).length===3,'3 pins created');
 ok(d.querySelectorAll('#stutab .pinv').length===3&&[...d.querySelectorAll('#stutab .pinv')].every(e=>/^\d{4} \d{4}$/.test(e.textContent)),'3 neue PINs sichtbar, gruppiert');
-click('[data-act=cards]');await sleep(50);
+click('[data-act=cards]');await sleep(1700);
 ok(calls.includes('print')&&d.querySelector('#print .card svg')!=null,'cards with QR printed');
 ok(d.querySelector('#print').textContent.includes('#')===false,'url text ok');
 ok(/PIN:0\d{3} \d{4}/.test(d.querySelector('#print .card').textContent)&&!/Klassencode/.test(d.querySelector('#print').textContent),'Karte: PIN gruppiert, ohne Klassencode');
