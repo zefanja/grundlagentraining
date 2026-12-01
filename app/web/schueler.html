@@ -29,6 +29,13 @@ h2{font-size:20px;margin:18px 0 8px}
 .big{display:block;width:100%;min-height:64px;border:0;border-radius:14px;background:var(--teal);color:#fff;font:600 20px system-ui,sans-serif;margin:10px 0;cursor:pointer}
 .big.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .link{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;padding:10px;min-height:44px;cursor:pointer}
+/* Anmeldung: PIN-Feld */
+.vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;white-space:nowrap}
+.pinf label{display:block;text-align:center;margin:8px 0 6px}
+.pinrow{display:flex;gap:8px;align-items:center}
+#pin{flex:1;font:700 34px system-ui,sans-serif;text-align:center;letter-spacing:.18em;font-variant-numeric:tabular-nums;padding:10px 12px;border:2px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);min-height:60px}
+#pin:focus{outline:none;border-color:var(--teal)}
+#pin::placeholder{color:var(--muted);letter-spacing:.1em;font-weight:400}
 input[type=text]{width:100%;font-size:20px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);min-height:52px;text-transform:uppercase}
 label{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .fig{display:flex;gap:18px;flex-wrap:wrap}
@@ -219,7 +226,8 @@ function record(att, extra, f, g, ms) {
   if (e === 'fakt' && f.base && f.base.s) extra.push({ f: f.base.t, s: f.base.s, g: null, ok: false, ms });
   return ok;
 }
-function stopAll() { clearInput(); cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
+let loginPaste = null;   // Einfügen-Handler der Anmeldeseite
+function stopAll() { if (loginPaste) { document.removeEventListener('paste', loginPaste); loginPaste = null; } clearInput(); cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
 
 /* ---------- Offline-Puffer ---------- */
 let lastAdvance = null;   // automatischer Stufen-/Satzwechsel oder bestandene Kontrolle (vom Server)
@@ -302,29 +310,51 @@ async function viewScan() {
   };
   tick();
 }
+// PIN-Feld ist ein echtes Formularfeld: Einfügen (auch „1234 5678“ oder der Link der Karte) und Passwortmanager
+// funktionieren. Das versteckte Benutzerfeld braucht der Passwortmanager, um die PIN speichern zu können.
+// Die eigene Zifferntastatur schreibt in dasselbe Feld. Nach der 8. Ziffer wird automatisch angemeldet.
 function viewLogin(msg) {
   stopAll();
   buf = '';
-  const pinHTML = () => buf ? S.esc(fmtPin(buf)) + '<span class="muted">' + '·'.repeat(PIN_LEN - buf.length) + '</span>'
-    : '<span class="muted" style="font-size:20px;letter-spacing:0">PIN von deiner Karte</span>';
   app.innerHTML = `<div class="top"><b>Sattelfest · Anmelden</b></div>
     <div class="body">
       ${msg ? `<div class="err">${S.esc(msg)}</div>` : ''}
-      ${navigator.mediaDevices ? '<button class="big" id="scan">Zugangskarte scannen</button><p class="muted" style="text-align:center;margin:4px 0 8px">oder PIN eintippen:</p>' : ''}
-      <div class="prob" style="font-size:40px;text-align:center;letter-spacing:.12em;font-variant-numeric:tabular-nums" id="pin" aria-live="polite">${pinHTML()}</div>
+      ${navigator.mediaDevices ? '<button class="big" id="scan">Zugangskarte scannen</button><p class="muted" style="text-align:center;margin:4px 0 8px">oder PIN eintippen oder einfügen:</p>' : ''}
+      <form id="pinf" class="pinf" autocomplete="on">
+        <input class="vh" type="text" name="username" autocomplete="username" value="Sattelfest" tabindex="-1" aria-hidden="true">
+        <label for="pin" class="muted" id="pinlab">PIN von deiner Karte</label>
+        <div class="pinrow">
+          <input id="pin" name="password" type="password" inputmode="numeric" autocomplete="current-password" spellcheck="false" placeholder="•••• ••••" aria-describedby="pinlab">
+          <button type="button" class="link" id="eye" aria-pressed="false">zeigen</button>
+        </div>
+        <div class="muted" id="pinst" aria-live="polite" style="text-align:center;min-height:1.4em"></div>
+        <button type="submit" class="vh" tabindex="-1">Anmelden</button>
+      </form>
     </div>${padHTML('Los')}`;
   const sc = $('#scan'); if (sc) sc.onclick = viewScan;
+  const el = $('#pin'), st = $('#pinst');
+  const set = v => { buf = String(v).replace(/\D/g, '').slice(0, PIN_LEN); el.value = buf; st.textContent = buf ? buf.length + ' von ' + PIN_LEN + ' Ziffern' : ''; };
   const submit = async () => {
-    if (buf.length !== PIN_LEN) { $('#pin').innerHTML = pinHTML(); return; }
-    onKey = null; $('#pin').innerHTML = '<span class="muted" style="font-size:20px;letter-spacing:0">Anmelden…</span>';
+    if (buf.length !== PIN_LEN) { st.textContent = 'Die PIN hat ' + PIN_LEN + ' Ziffern.'; return; }
+    onKey = null; el.disabled = true; st.textContent = 'Anmelden…';
     const err = await doLogin(buf);
     if (err) viewLogin(err);
   };
+  const changed = () => { if (buf.length === PIN_LEN) submit(); };   // nach der 8. Ziffer automatisch anmelden
+  // Eingefügter Text: Link der Karte (…#p=12345678) oder Ziffern mit Leerzeichen
+  const fromText = t => { const L = parseLogin(t); return L ? L.p : String(t || '').replace(/\D/g, ''); };
+  el.addEventListener('input', () => { set(el.value); changed(); });       // Tippen, Einfügen, Passwortmanager
+  el.addEventListener('change', () => { set(el.value); changed(); });
+  el.addEventListener('paste', e => { const t = e.clipboardData && e.clipboardData.getData('text'); if (t == null) return; e.preventDefault(); set(fromText(t)); changed(); });
+  // Einfügen, ohne vorher ins Feld zu tippen (z. B. Strg+V direkt nach dem Öffnen)
+  const docPaste = e => { if (e.target === el || !document.body.contains(el)) return; const t = e.clipboardData && e.clipboardData.getData('text'); if (!t) return; e.preventDefault(); set(fromText(t)); changed(); };
+  loginPaste = docPaste; document.addEventListener('paste', docPaste);   // stopAll entfernt ihn wieder
+  $('#pinf').onsubmit = e => { e.preventDefault(); set(el.value); submit(); };
+  $('#eye').onclick = () => { const show = el.type === 'password'; el.type = show ? 'text' : 'password'; $('#eye').textContent = show ? 'verbergen' : 'zeigen'; $('#eye').setAttribute('aria-pressed', String(show)); };
   onKey = k => {
     if (k === 'ok') return submit();
-    if (k === 'del') buf = buf.slice(0, -1); else if (/^[0-9]$/.test(k) && buf.length < PIN_LEN) buf += k;   // führende Null erlaubt
-    $('#pin').innerHTML = pinHTML();
-    if (buf.length === PIN_LEN) submit();   // nach der 8. Ziffer automatisch anmelden
+    set(k === 'del' ? buf.slice(0, -1) : /^[0-9]$/.test(k) ? buf + k : buf);   // führende Null erlaubt
+    changed();
   };
 }
 async function logout(expired) {
