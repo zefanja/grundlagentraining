@@ -227,7 +227,7 @@ async function save(payload) {
     const r = await rpc('student_save', Object.assign({ p_token: token }, payload));
     if (r && r.error === 'session') { logout(true); return false; }
     if (r && r.student) lastAdvance = r.student;
-    return r && r.ok ? (r.in_class ? 'class' : 'ok') : false;
+    return r && r.ok ? (r.solo ? 'solo' : r.in_class ? 'class' : 'ok') : false;
   } catch (e) {
     const q = ls.get(LS_PENDING, []); q.push(payload); ls.set(LS_PENDING, q.slice(-30)); return false;
   }
@@ -359,7 +359,29 @@ function chart(rows, goal) {
     <text x="${W - m}" y="${Y(goal) - 5}" text-anchor="end">Ziel ${goal}</text>
     <polyline fill="none" stroke="var(--teal)" stroke-width="3" points="${rows.map((r, i) => X(i) + ',' + Y(r.correct)).join(' ')}"/>
     ${rows.map((r, i) => `<circle cx="${X(i)}" cy="${Y(r.correct)}" r="4" fill="${r.in_class ? 'var(--teal)' : 'var(--card)'}" stroke="var(--teal)" stroke-width="2"/>`).join('')}</svg>
-    <div class="muted" style="font-size:13px">● im Unterricht · ○ geübt</div>`;
+    <div class="muted" style="font-size:13px">● zählt · ○ geübt</div>`;
+}
+
+// Wertungssprint (Pilot): zählt ohne Unterricht, höchstens 1–2 pro Tag, 3 Stunden Abstand
+const soloOn = () => !!(me && me.solo && me.solo.per_day > 0);
+const hhmm = iso => { const d = new Date(iso); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function soloCard() {
+  if (!soloOn() || me.window_open) return '';
+  const o = me.solo, n = o.per_day;
+  const head = '<b>Wertungssprint</b> <span class="muted">· zählt für dein Ziel</span><br>';
+  if (o.left > 0 && !o.next) return `<div class="card" style="border:2px solid var(--teal)">${head}<span class="muted">Heute noch ${o.left} von ${n}. Der Versuch zählt, sobald du startest, auch wenn du abbrichst. Vorher üben ist erlaubt.</span><button class="big" id="solo">Wertungssprint starten</button></div>`;
+  if (o.left > 0) return `<div class="card">${head}<span class="muted">Der nächste geht ab <b>${hhmm(o.next)} Uhr</b> (heute noch ${o.left}). Bis dahin kannst du üben.</span></div>`;
+  return `<div class="card">${head}<span class="muted">Für heute geschafft. Morgen hast du wieder ${n === 1 ? 'einen' : n}.</span></div>`;
+}
+async function startSolo() {
+  const b = $('#solo'); if (b) b.disabled = true;
+  let r;
+  try { r = await rpc('student_solo_start', { p_token: token }); } catch (e) { return viewHome('Keine Verbindung. Ein Wertungssprint braucht beim Start Internet.'); }
+  if (r && r.error === 'session') return logout(true);
+  if (r && r.ticket) return countdown(() => viewSprint({ ticket: r.ticket }));
+  if (r && r.solo) me.solo = r.solo;
+  if (r && r.error === 'window') me.window_open = true;
+  viewHome(r && r.error === 'window' ? 'Der Unterrichtssprint ist gerade freigegeben. Nimm den.' : 'Gerade ist kein Wertungssprint möglich.');
 }
 
 function viewHome(note) {
@@ -378,7 +400,8 @@ function viewHome(note) {
     ${me.window_open ? '<div class="card" style="border:2px solid var(--teal)"><b>Unterrichtssprint ist freigegeben.</b><br><span class="muted">Jetzt zählt dein Sprint für dein Ziel.</span><button class="big" id="cls">Unterrichtssprint starten</button></div>' : ''}
     ${!me.tap_rate ? '<div class="card"><b>Einmal zuerst: Tipptest (30 Sekunden).</b><br><span class="muted">Damit wird dein Ziel in der App passend zu deinem Tipptempo eingestellt.</span><button class="big" id="tipp">Tipptest starten</button></div>' : ''}
     <button class="big ${me.window_open ? 'sec' : ''}" id="go">Sprint üben · 1 Minute</button>
-    <p class="muted" style="margin:-4px 0 6px;font-size:14px">Üben zu Hause hilft. Für dein Ziel zählt nur der Sprint im Unterricht.</p>
+    ${soloCard()}
+    <p class="muted" style="margin:-4px 0 6px;font-size:14px">${soloOn() ? 'Üben hilft. Für dein Ziel zählen der Wertungssprint und der Sprint im Unterricht.' : 'Üben zu Hause hilft. Für dein Ziel zählt nur der Sprint im Unterricht.'}</p>
     <button class="big sec" id="learn">Satz üben · ohne Zeit</button>
     <div class="card"><div class="muted" style="margin-bottom:6px">Deine letzten Sprints in der App</div>${chart(app_rows, goal)}</div>
     ${me.tap_rate ? '<button class="link" id="tipp">Tipptest wiederholen</button>' : ''}
@@ -386,8 +409,9 @@ function viewHome(note) {
   </div>`;
   $('#go').onclick = () => countdown(() => viewSprint(null));
   const cb = $('#cls'); if (cb) cb.onclick = () => countdown(() => viewSprint(true));
+  const sb = $('#solo'); if (sb) sb.onclick = startSolo;
   // Freigabe alle 30 Sekunden prüfen, damit die Karte von selbst erscheint oder verschwindet
-  timers.push(setTimeout(async () => { try { const r = await rpc('student_state', { p_token: token }); if (r && !r.error && r.window_open !== me.window_open) { me = r; viewHome(); } } catch (e) {} }, 30000));
+  timers.push(setTimeout(async () => { try { const r = await rpc('student_state', { p_token: token }); if (r && !r.error && (r.window_open !== me.window_open || JSON.stringify(r.solo) !== JSON.stringify(me.solo))) { me = r; viewHome(); } } catch (e) {} }, 30000));
   if (shared()) idle = setTimeout(() => logout(false), IDLE_MS);
   $('#learn').onclick = viewPractice;
   const t = $('#tipp'); if (t) t.onclick = () => countdown(viewTipp);
@@ -426,7 +450,9 @@ function viewSprint(counted) {
     const right = att.filter(a => a.ok).length, errors = att.length - right;
     const yesNoWrong = att.filter((a, j) => !a.ok && isYN(tried[j])).length, correct = Math.max(0, right - yesNoWrong);
     const wrong = []; att.forEach((a, j) => { if (!a.ok && !wrong.some(w => S.keyOf(w) === a.f && w.s === a.s)) wrong.push(tried[j]); });
-    viewResult(correct, errors, wrong, yesNoWrong, save({ p_mode: 'sprint', p_set: me.set, p_correct: correct, p_errors: errors, p_attempts: att.concat(extra) }), !!counted);
+    const payload = { p_mode: 'sprint', p_set: me.set, p_correct: correct, p_errors: errors, p_attempts: att.concat(extra) };
+    if (counted && counted.ticket) payload.p_ticket = counted.ticket;
+    viewResult(correct, errors, wrong, yesNoWrong, save(payload), counted);
   };
   onKey = k => {
     if (done) return;
@@ -458,7 +484,7 @@ function viewResult(correct, errors, wrong, yesNoWrong, saving, inClass) {
     if ((a.checks || []).length) m.push('Wiederholung bestanden: ' + a.checks.map(S.esc).join(', ') + ' sitzt noch.');
     if (m.length) el.innerHTML = '<p style="margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--teal2)">' + m.join('<br>') + '</p>';
   });
-  saving.then(ok => { const el = $('#sv'); if (el) el.textContent = ok === 'class' ? 'Gespeichert: zählt als Unterrichtssprint.' : ok ? (inClass ? 'Gespeichert, aber als Übung (Freigabe war schon vorbei).' : 'Gespeichert als Übung.') : 'Ohne Verbindung: wird später gesendet.'; });
+  saving.then(ok => { const el = $('#sv'); if (el) el.textContent = ok === 'solo' ? 'Gespeichert: zählt als Wertungssprint.' : ok === 'class' ? 'Gespeichert: zählt als Unterrichtssprint.' : ok ? (inClass && inClass.ticket ? 'Gespeichert, aber als Übung (Wertungssprint war abgelaufen).' : inClass ? 'Gespeichert, aber als Übung (Freigabe war schon vorbei).' : 'Gespeichert als Übung.') : inClass && inClass.ticket ? 'Ohne Verbindung: wird später gesendet. Kommt es nicht innerhalb von 5 Minuten an, zählt es als Übung.' : 'Ohne Verbindung: wird später gesendet.'; });
   $('#home').onclick = () => shared() ? logout(false) : start();
   const r = $('#rep'); if (r) r.onclick = () => viewRepair(wrong);
 }

@@ -175,6 +175,24 @@ alter table public.sprints add constraint sprints_set_id_check check (set_id ~ '
 -- Antwort als Text (Kommazahlen, negative Zahlen, Ja/Nein); given bleibt die ganze Zahl, falls es eine ist
 alter table public.attempts add column if not exists given_t text check (length(given_t) <= 12);
 
+-- Erweiterung v4: Wertungssprints ohne Unterricht (Pilot, pro Kind einstellbar)
+--   solo_per_day: 0 = aus, 1 oder 2 zählende Sprints pro Tag außerhalb des Unterrichts.
+--   Das Kontingent wird beim START verbraucht (Ticket), nicht beim Speichern: wer abbricht,
+--   hat den Versuch verbraucht. So zählt nicht der beste von vielen Versuchen.
+--   Zwischen zwei Wertungssprints (und nach einem Unterrichtssprint) liegen mindestens 3 Stunden.
+--   Wertungssprints zählen für Stufe und Satz, aber nicht als Kontrolle (7/14/28 Tage).
+alter table public.students add column if not exists solo_per_day int not null default 0;
+alter table public.students drop constraint if exists students_solo_per_day_check;
+alter table public.students add constraint students_solo_per_day_check check (solo_per_day between 0 and 2);
+alter table public.sprints add column if not exists solo boolean not null default false;   -- zählt als Wertungssprint (nicht im Unterricht)
+create table if not exists public.solo_tickets (
+  id         bigint generated always as identity primary key,
+  student_id uuid not null references public.students(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  sprint_id  bigint references public.sprints(id) on delete set null
+);
+create index if not exists solo_tickets_student on public.solo_tickets(student_id, created_at);
+
 -- ---------------------------------------------------------------------
 -- Zeilenschutz (RLS): Lehrkräfte sehen nur eigene Klassen
 -- ---------------------------------------------------------------------
@@ -187,6 +205,7 @@ alter table public.attempts        enable row level security;
 alter table public.app_secret      enable row level security;
 alter table public.login_failures  enable row level security;
 alter table public.fact_memory     enable row level security;
+alter table public.solo_tickets    enable row level security;
 
 create or replace function public.owns_student(sid uuid) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -215,7 +234,7 @@ create policy t_attempts on public.attempts for select to authenticated
 drop policy if exists t_attempts_del on public.attempts;
 create policy t_attempts_del on public.attempts for delete to authenticated
   using (public.owns_student(student_id));
--- student_secrets und sessions: keine Policies = kein direkter Zugriff
+-- student_secrets, sessions und solo_tickets: keine Policies = kein direkter Zugriff
 
 -- ---------------------------------------------------------------------
 -- Interne Hilfsfunktion: Token -> Schüler
@@ -243,6 +262,24 @@ returns boolean language sql stable security definer set search_path = public as
                                                                          + make_interval(mins => (e->>'min')::int) + p_grace)
                            else false end)))
 $$;
+
+-- Wertungssprints: wie viele heute noch, und ab wann der nächste (null = sofort bzw. keiner mehr heute)
+create or replace function public._solo_info(p_student uuid)
+returns json language plpgsql stable security definer set search_path = public as $$
+declare per int; used int; nxt timestamptz;
+begin
+  select solo_per_day into per from students where id = p_student;
+  if coalesce(per, 0) = 0 then return json_build_object('per_day', 0, 'left', 0, 'next', null); end if;
+  select count(*) into used from solo_tickets
+   where student_id = p_student and (created_at at time zone 'Europe/Berlin')::date = local_today();
+  select greatest(
+           (select max(created_at) from solo_tickets where student_id = p_student),
+           (select max(created_at) from sprints where student_id = p_student and medium = 'app' and mode = 'sprint' and in_class and not solo)
+         ) + interval '3 hours' into nxt;
+  if nxt <= now() then nxt := null; end if;
+  if used >= per then nxt := null; end if;
+  return json_build_object('per_day', per, 'left', greatest(per - used, 0), 'next', nxt);
+end $$;
 
 -- ---------------------------------------------------------------------
 -- Schüler-Funktionen (anonym aufrufbar, geschützt durch PIN bzw. Token)
@@ -305,10 +342,11 @@ begin
     'goal_paper', s.goal_paper, 'goal_app', s.goal_app, 'done', s.done,
     'today', local_today(),
     'window_open', class_window_open(c.id),
+    'solo', _solo_info(s.id),
     'mem', (select coalesce(json_agg(json_build_array(m.fact, round(m.stability::numeric, 2), m.last_review, m.due)), '[]'::json)
               from fact_memory m where m.student_id = s.id),
     'recent', (select coalesce(json_agg(x order by x.created_at), '[]'::json) from (
-                 select d, set_id, correct, errors, medium, in_class, created_at from sprints
+                 select d, set_id, correct, errors, medium, in_class, solo, created_at from sprints
                   where student_id = s.id and mode = 'sprint'
                   order by created_at desc limit 40) x)
   ) into r
@@ -316,12 +354,33 @@ begin
   return r;
 end $$;
 
+-- Wertungssprint starten: verbraucht einen Platz im Tageskontingent und gibt ein Ticket (5 Minuten gültig)
+create or replace function public.student_solo_start(p_token text)
+returns json language plpgsql security definer set search_path = public as $$
+declare sid uuid := _sid(p_token); cid uuid; info json; tid bigint;
+begin
+  if sid is null then return json_build_object('error', 'session'); end if;
+  select class_id into cid from students where id = sid for update;   -- gleichzeitige Starts nacheinander
+  if class_window_open(cid) then return json_build_object('error', 'window'); end if;
+  -- Doppeltipp: ein Ticket der letzten 10 Sekunden, das noch nicht benutzt ist, gilt weiter
+  select id into tid from solo_tickets
+   where student_id = sid and sprint_id is null and created_at > now() - interval '10 seconds'
+   order by id desc limit 1;
+  if tid is not null then return json_build_object('ticket', tid); end if;
+  info := _solo_info(sid);
+  if (info->>'per_day')::int = 0 then return json_build_object('error', 'off'); end if;
+  if (info->>'left')::int = 0 then return json_build_object('error', 'used', 'solo', info); end if;
+  if info->>'next' is not null then return json_build_object('error', 'wait', 'solo', info); end if;
+  insert into solo_tickets(student_id) values (sid) returning id into tid;
+  return json_build_object('ticket', tid, 'solo', _solo_info(sid));
+end $$;
+
 drop function if exists public.student_save(text,text,text,int,int,jsonb);
 create or replace function public.student_save(
   p_token text, p_mode text, p_set text, p_correct int, p_errors int,
-  p_attempts jsonb default '[]'::jsonb)
+  p_attempts jsonb default '[]'::jsonb, p_ticket bigint default null)
 returns json language plpgsql security definer set search_path = public as $$
-declare sid uuid := _sid(p_token); spr bigint; n_today int; inc boolean := false;
+declare sid uuid := _sid(p_token); spr bigint; n_today int; inc boolean := false; slo boolean := false; tid bigint;
 begin
   if sid is null then return json_build_object('error', 'session'); end if;
   if p_mode not in ('sprint','ueben','tipp') then return json_build_object('error', 'mode'); end if;
@@ -332,11 +391,19 @@ begin
   -- Gezählt (in_class) nur während Freigabe oder Stundenplan-Fenster (+3 Minuten für Sprint und Reparatur)
   if p_mode = 'sprint' then
     select class_window_open(st.class_id, interval '3 minutes') into inc from students st where st.id = sid;
+    -- sonst Wertungssprint: Ticket dieses Kindes, unbenutzt, höchstens 5 Minuten alt
+    if not inc and p_ticket is not null then
+      select id into tid from solo_tickets
+       where id = p_ticket and student_id = sid and sprint_id is null and created_at > now() - interval '5 minutes'
+       for update;
+      if tid is not null then inc := true; slo := true; end if;
+    end if;
   end if;
 
-  insert into sprints(student_id, set_id, correct, errors, kind, medium, mode, in_class)
-  values (sid, p_set, least(greatest(coalesce(p_correct,0),0),600), least(greatest(coalesce(p_errors,0),0),300), 'T', 'app', p_mode, inc)
+  insert into sprints(student_id, set_id, correct, errors, kind, medium, mode, in_class, solo)
+  values (sid, p_set, least(greatest(coalesce(p_correct,0),0),600), least(greatest(coalesce(p_errors,0),0),300), 'T', 'app', p_mode, inc, slo)
   returning id into spr;
+  if slo then update solo_tickets set sprint_id = spr where id = tid; end if;
 
   if p_mode = 'tipp' then
     update students set tap_rate = least(greatest(coalesce(p_correct,0),0),600) where id = sid;
@@ -352,8 +419,8 @@ begin
   if p_mode in ('sprint', 'ueben') then
     perform _fsrs_update(sid, p_attempts, 60000.0 / greatest(_goal(sid, 'app', p_set), 1), local_today());
   end if;
-  if inc then return json_build_object('ok', true, 'id', spr, 'in_class', inc, 'student', _advance(sid, spr)); end if;
-  return json_build_object('ok', true, 'id', spr, 'in_class', inc);
+  if inc then return json_build_object('ok', true, 'id', spr, 'in_class', inc, 'solo', slo, 'student', _advance(sid, spr)); end if;
+  return json_build_object('ok', true, 'id', spr, 'in_class', inc, 'solo', slo);
 end $$;
 
 drop function if exists public.student_check_code(text,text);
@@ -512,7 +579,8 @@ begin
   if s.id is null or r.id is null or r.mode <> 'sprint' or not (r.medium = 'papier' or r.in_class) then return null; end if;
 
   -- Kontrollen
-  hit := r.correct >= _goal(p_student, r.medium, r.set_id) and r.errors <= 2;
+  -- Wertungssprints (ohne Unterricht) zählen nicht als Kontrolle
+  hit := not r.solo and r.correct >= _goal(p_student, r.medium, r.set_id) and r.errors <= 2;
   for x in select * from jsonb_array_elements(coalesce(s.done, '[]'::jsonb)) loop
     n := coalesce(jsonb_array_length(x->'checks'), 0);
     if hit and n < 3 and (x->>'d')::date + steps[n + 1] <= today
@@ -661,11 +729,14 @@ revoke all on function public.student_login_pin(text) from public;
 revoke all on function public._pin_lookup(text) from public, anon, authenticated;
 revoke all on function public._client_ip() from public, anon, authenticated;
 revoke all on function public.student_state(text) from public;
-revoke all on function public.student_save(text,text,text,int,int,jsonb) from public;
+revoke all on function public.student_save(text,text,text,int,int,jsonb,bigint) from public;
+revoke all on function public.student_solo_start(text) from public;
+revoke all on function public._solo_info(uuid) from public, anon, authenticated;
 revoke all on function public.student_logout(text) from public;
 grant execute on function public.student_login_pin(text) to anon, authenticated;
 grant execute on function public.student_state(text) to anon, authenticated;
-grant execute on function public.student_save(text,text,text,int,int,jsonb) to anon, authenticated;
+grant execute on function public.student_save(text,text,text,int,int,jsonb,bigint) to anon, authenticated;
+grant execute on function public.student_solo_start(text) to anon, authenticated;
 grant execute on function public.student_logout(text) to anon, authenticated;
 
 revoke all on function public.teacher_new_pin(uuid) from public, anon;
@@ -689,6 +760,7 @@ grant execute on function public.teacher_demo_clear() to authenticated;
 -- Anonyme Nutzer brauchen keinen Tabellenzugriff
 revoke all on public.classes, public.students, public.student_secrets, public.sessions, public.sprints, public.attempts, public.app_secret, public.login_failures from anon;
 revoke all on public.student_secrets, public.sessions, public.app_secret, public.login_failures from authenticated;
+revoke all on public.solo_tickets from anon, authenticated;
 revoke all on public.fact_memory from anon;
 grant select on public.fact_memory to authenticated;
 grant select, insert, update, delete on public.classes, public.students, public.sprints to authenticated;

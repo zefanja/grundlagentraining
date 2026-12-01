@@ -81,7 +81,7 @@ Standardmäßig arbeitet eine Klasse **nur mit der App**. Alles, was zum Papier 
 
 ## Stufen, Kriterien und Kontrollen (automatisch)
 
-Nach jedem zählenden Sprint (Papierwert oder App-Sprint im Unterrichtsfenster) prüft der Server:
+Nach jedem zählenden Sprint (Papierwert, App-Sprint im Unterrichtsfenster oder Wertungssprint) prüft der Server:
 
 | Stufe | Kriterium (2 Sprints in Folge, im selben Medium) | dann |
 |---|---|---|
@@ -89,7 +89,7 @@ Nach jedem zählenden Sprint (Papierwert oder App-Sprint im Unterrichtsfenster) 
 | 2 Flüssigkeit | mindestens Ziel, höchstens 2 Fehler | Satz fertig, nächster Satz (Stufe 1) |
 
 - Es zählen nur Sprints **nach** dem letzten Wechsel; Papier und App werden getrennt betrachtet, eines reicht.
-- **Kontrollen** 7, 14 und 28 Tage nach Satzende: Eine fällige Kontrolle gilt als bestanden, sobald ein zählender Sprint das Ziel erreicht (höchstens 2 Fehler). Höchstens eine pro Satz und Tag. Ist eine Kontrolle seit mehr als 7 Tagen fällig, zeigt die Lehrer-App „überfällig“.
+- **Kontrollen** 7, 14 und 28 Tage nach Satzende: Eine fällige Kontrolle gilt als bestanden, sobald ein zählender Sprint in der Schule (nicht ein Wertungssprint) das Ziel erreicht (höchstens 2 Fehler). Höchstens eine pro Satz und Tag. Ist eine Kontrolle seit mehr als 7 Tagen fällig, zeigt die Lehrer-App „überfällig“.
 - Nach der 28-Tage-Kontrolle gilt der Satz als gefestigt. Er bleibt über die Mischung der Sprints im Training, gesteuert durch FSRS (siehe unten).
 
 ## Wiederholung pro Aufgabe (FSRS)
@@ -111,6 +111,17 @@ Für das Kriterium zählen nur Papierwerte und **App-Sprints im Unterrichtsfenst
 - **Automatisch:** Unter „Verwalten“ feste Zeiten pro Klasse eintragen (z. B. Montag 07:50, 15 min). In diesen Zeiten zählen Sprints ohne Klick.
 
 Nach dem Ende gibt es 3 Minuten Nachlauf, damit ein laufender Sprint noch zählt. Die Prüfung passiert auf dem Server nach deutscher Zeit; die Uhr des Handys spielt keine Rolle.
+
+### Wertungssprints ohne Unterricht (Pilot)
+
+Für einzelne Kinder, die die App schon nutzen, ohne dass es eine gemeinsame Übungszeit gibt. Einstellen unter *Verwalten → Kinder → Wertungssprints*: aus (Standard), 1 oder 2 pro Tag.
+
+- Das Kind sieht in der Schüler-App die Karte **Wertungssprint** mit „Heute noch 2 von 2“ und startet ihn bewusst. Üben vorher ist erlaubt und verbraucht nichts.
+- **Verbraucht wird der Versuch beim Start**, nicht beim Speichern: Wer abbricht oder die App schließt, hat ihn verbraucht. So zählt nicht der beste von vielen Versuchen. Der Start braucht Internet; das Ergebnis muss innerhalb von 5 Minuten ankommen, sonst zählt es als Übung.
+- **Mindestens 3 Stunden Abstand** zwischen zwei Wertungssprints und auch nach einem Unterrichtssprint. Die App zeigt, ab wann der nächste geht. Der Tag wechselt um Mitternacht deutscher Zeit.
+- Wertungssprints zählen für **Stufe und Satz** wie ein Unterrichtssprint, aber **nicht als Kontrolle** (7, 14, 28 Tage). Kontrollen gibt es nur in der Schule.
+- Ist das Unterrichtsfenster offen, gilt der normale Unterrichtssprint; das Kontingent bleibt unberührt.
+- In der Lehrer-App sind Wertungssprints gekennzeichnet: „App · Wertungssprint (selbst)“ in den Einträgen, ◇ in der Kurve und in der Klassenübersicht, Spalte „Zählt“ im CSV-Export. So lässt sich vergleichen, ob die Werte von zu Hause zu denen im Unterricht passen.
 
 ## Gemeinsame Geräte (Klassensatz)
 
