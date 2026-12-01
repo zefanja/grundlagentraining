@@ -115,9 +115,21 @@ tr.cur td{background:var(--soft)}
   body>*:not(#print){display:none!important}
   #print{display:block;color:#000;background:#fff}
   .cards{display:grid;grid-template-columns:1fr 1fr;gap:0}
-  .card{border:1px dashed #999;padding:5mm;height:54mm;display:grid;grid-template-columns:1fr 34mm;gap:4mm;break-inside:avoid;font-size:11pt}
-  .card svg{width:34mm;height:34mm}
-  .card .pin{font:700 18pt ui-monospace,monospace;letter-spacing:.1em}
+  /* Zugangskarte: feste Höhe, nichts darf überlaufen (box-sizing: Rand und Innenabstand zählen mit) */
+  .card{box-sizing:border-box;border:1px dashed #999;padding:4mm 5mm;height:54mm;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) 30mm;grid-template-rows:minmax(0,1fr) auto;column-gap:4mm;row-gap:2mm;break-inside:avoid;font-size:11pt;line-height:1.2}
+  .card .brand{display:flex;align-items:center;gap:2mm;font-size:10pt;font-weight:700;color:#0f6e6e}
+  .card .brand img{width:7mm;height:7mm;display:block}
+  .card .cls,.card .who{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .card .cls{font-size:10pt;margin-top:2.5mm}
+  .card .who{font-size:13pt;font-weight:700}
+  .card .who.long{font-size:10.5pt}
+  .card .who.xlong{font-size:9pt}
+  .card .pinl{margin-top:2mm;font-size:9pt;color:#555}
+  .card .pin{font:700 17pt ui-monospace,monospace;letter-spacing:.08em;white-space:nowrap}
+  .card .qr{align-self:start}
+  .card .qr svg{width:30mm;height:30mm;display:block}
+  .card .foot{grid-column:1 / -1;font-size:7pt;color:#555;line-height:1.25}
+  .card .foot span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .roster{font-size:11pt}.roster h1{font-size:16pt;margin:0 0 2mm}.roster p{margin:0 0 4mm}
   .roster table{border-collapse:collapse;width:100%}.roster th,.roster td{border:1px solid #999;padding:1.5mm 2mm;text-align:left}
 }
@@ -855,15 +867,18 @@ async function makePins(list) {
   toast(n + ' PIN(s) erzeugt. Jetzt Zugangskarten drucken.');
 }
 function schuelerUrl() { return C.schuelerUrl || new URL('schueler.html', location.href).href.split('#')[0]; }
-function printCards() {
+async function printCards() {
   const c = cls(); const list = students.filter(s => pins[s.id]); if (!list.length) return toast('Erst PINs erzeugen');
   const base = schuelerUrl();
   const card = s => {
     const url = base + '#p=' + encodeURIComponent(pins[s.id]);
     let svg = ''; try { const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make(); svg = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (e) {}
-    return `<div class="card"><div><div style="font-size:9pt;color:#555">Sattelfest</div><div style="font-size:14pt;font-weight:700;margin:2mm 0">Klasse ${esc(c.name)} · Kürzel ${esc(s.code)}</div><div style="margin-top:2mm">PIN:</div><div class="pin">${esc(fmtPin(pins[s.id]))}</div><div style="font-size:8pt;color:#555;margin-top:2mm">QR-Code scannen = sofort angemeldet. Karte wie einen Schlüssel behandeln.</div><div style="font-size:8pt;color:#555;word-break:break-all">${esc(base)}</div></div><div>${svg}</div></div>`;
+    return `<div class="card"><div><div class="brand"><img src="icon.svg" alt="">Sattelfest</div><div class="cls">Klasse ${esc(c.name)}</div><div class="who${s.code.length > 9 ? ' xlong' : s.code.length > 7 ? ' long' : ''}">Kürzel ${esc(s.code)}</div><div class="pinl">PIN:</div><div class="pin">${esc(fmtPin(pins[s.id]))}</div></div><div class="qr">${svg}</div><div class="foot"><span>QR-Code scannen = angemeldet · Karte wie einen Schlüssel behandeln</span><span>${esc(base)}</span></div></div>`;
   };
   $('#print').innerHTML = `<div class="cards">${list.map(card).join('')}</div>`;
+  // Icon erst laden, sonst fehlt es auf dem Ausdruck (höchstens 1,5 s warten)
+  const img = document.querySelector('#print .brand img');
+  if (img && !img.complete) await Promise.race([new Promise(r => { img.onload = img.onerror = r; }), new Promise(r => setTimeout(r, 1500))]);
   window.print();
 }
 function csvExport() {
