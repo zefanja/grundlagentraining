@@ -1,6 +1,6 @@
-# Sprint-Tracker Grundaufgaben · Lehrer- und Schüler-App mit Supabase
+# Sattelfest · Lehrer- und Schüler-App mit Supabase
 
-Selbst gehostete Web-App für das Grundaufgaben-Training (1+1, 1·1) in Klasse 5–7.
+Selbst gehostete Web-App für das Training der Rechenfakten (1+1, 1·1 und Aufbaumodule) in Klasse 5–7.
 
 - **Lehrer-App** (`lehrer.html`): Klassen und Schüler anlegen, PINs erzeugen, Zugangskarten mit QR-Code drucken, Papierwerte eintragen, Fortschritt in Papier und App getrennt verfolgen, Faktenanalyse (welche Aufgaben sind in der Klasse langsam oder fehleranfällig).
 - **Schüler-App** (`schueler.html`): Login nur mit einer 8-stelligen PIN (oder QR-Code scannen); 1-Minuten-Sprint, Reparatur der Fehler, Üben ohne Zeit, Tipptest. Eigene Zifferntastatur, die Bildschirmtastatur des Handys öffnet sich nie.

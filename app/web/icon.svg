@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0f6e6e"/>
+  <!-- Satteldecke -->
+  <path d="M108 262 C108 248 120 240 134 240 H392 C408 240 420 250 418 266 L410 316 C408 330 398 338 384 338 H140 C124 338 112 328 110 314 Z" fill="#8fd0c8"/>
+  <!-- Sattel: Horn vorn, tiefer Sitz, hoher Hinterzwiesel -->
+  <circle cx="146" cy="150" r="22" fill="#fff"/>
+  <path d="M134 160 H160 L170 206 C196 246 262 258 330 220 C352 206 362 172 386 160 C406 151 424 164 420 188 C414 226 396 262 360 284 C330 302 296 306 256 306 H168 C140 306 122 284 124 252 C126 222 132 196 134 160 Z" fill="#fff"/>
+  <!-- Steigbügelriemen und Steigbügel -->
+  <path d="M228 300 H286 L282 374 H232 Z" fill="#e1f1ef"/>
+  <path d="M224 386 Q257 368 290 386 L298 426 H216 Z" fill="none" stroke="#fff" stroke-width="15" stroke-linejoin="round"/>
+  <!-- Haken -->
+  <circle cx="396" cy="398" r="60" fill="#d9452f"/>
+  <path d="M367 400 L389 422 L428 378" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

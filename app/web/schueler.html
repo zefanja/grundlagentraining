@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f6e6e">
-<title>Sprint · Grundaufgaben</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
+<title>Sattelfest</title>
 <style>
 /* VOICE everyday, for 10–13-year-olds: calm, big, no clutter
    IDEA a pocket calculator: display on top, large keypad at the thumb
@@ -306,7 +307,7 @@ function viewLogin(msg) {
   buf = '';
   const pinHTML = () => buf ? S.esc(fmtPin(buf)) + '<span class="muted">' + '·'.repeat(PIN_LEN - buf.length) + '</span>'
     : '<span class="muted" style="font-size:20px;letter-spacing:0">PIN von deiner Karte</span>';
-  app.innerHTML = `<div class="top"><b>Sprint · Anmelden</b></div>
+  app.innerHTML = `<div class="top"><b>Sattelfest · Anmelden</b></div>
     <div class="body">
       ${msg ? `<div class="err">${S.esc(msg)}</div>` : ''}
       ${navigator.mediaDevices ? '<button class="big" id="scan">Zugangskarte scannen</button><p class="muted" style="text-align:center;margin:4px 0 8px">oder PIN eintippen:</p>' : ''}
@@ -338,14 +339,14 @@ async function start() {
   const hl = hashLogin();
   if (hl) { token = null; const err = await doLogin(hl.p); if (err) viewLogin(err); return; }
   if (!token) return viewLogin();
-  app.innerHTML = '<div class="top"><b>Sprint</b></div><div class="body"><p class="muted">Lädt…</p></div>';
+  app.innerHTML = '<div class="top"><b>Sattelfest</b></div><div class="body"><p class="muted">Lädt…</p></div>';
   try {
     await flushPending();
     const r = await rpc('student_state', { p_token: token });
     if (r && r.error === 'session') return logout(true);
     me = r;
   } catch (e) {
-    if (!me) { app.innerHTML = '<div class="top"><b>Sprint</b></div><div class="body"><div class="err">Keine Verbindung zum Server.</div><button class="big" id="re">Noch einmal</button></div>'; $('#re').onclick = start; return; }
+    if (!me) { app.innerHTML = '<div class="top"><b>Sattelfest</b></div><div class="body"><div class="err">Keine Verbindung zum Server.</div><button class="big" id="re">Noch einmal</button></div>'; $('#re').onclick = start; return; }
   }
   viewHome();
 }

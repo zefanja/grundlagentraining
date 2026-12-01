@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sprint-Tracker Lehrkraft</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-180.png"><link rel="manifest" href="manifest.webmanifest">
+<title>Sattelfest · Lehrkraft</title>
 <style>
 /* VOICE work: a teacher's daily logbook, calm, dense, exact
    IDEA the coach's lane sheet: one row per runner, today's value, the target line
@@ -126,7 +127,7 @@ tr.cur td{background:var(--soft)}
 <div id="appRoot">
 <header class="band">
   <div class="top">
-    <div><h1>Sprint-Tracker</h1><div class="sub" id="sub">Grundaufgaben 1+1 und 1·1</div></div>
+    <div><h1>Sattelfest</h1><div class="sub" id="sub">Rechenfakten Klasse 5–7</div></div>
     <div class="bar" style="margin:0"><button class="sm" id="win-open" style="background:#fff;color:var(--teal);border-color:#fff;font-weight:600">Unterrichtssprint freigeben</button><label class="small" for="f-cls">Klasse</label><select id="f-cls"></select><button class="sm" id="logout" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)">Abmelden</button></div>
   </div>
   <div class="figs" id="figs"></div>
@@ -190,7 +191,7 @@ async function q(p, what) {
 
 /* ---------- Anmeldung ---------- */
 function viewLogin(msg) {
-  $('#appRoot').innerHTML = `<div class="login"><h1 style="margin-bottom:8px">Sprint-Tracker</h1><p class="muted">Anmeldung für Lehrkräfte</p>
+  $('#appRoot').innerHTML = `<div class="login"><h1 style="margin-bottom:8px">Sattelfest</h1><p class="muted">Anmeldung für Lehrkräfte</p>
   ${msg ? `<p class="chip bad">${esc(msg)}</p>` : ''}
   <form id="lf"><input type="email" id="le" placeholder="E-Mail" autocomplete="username" required><input type="password" id="lp" placeholder="Passwort" autocomplete="current-password" required><button class="pri" style="width:100%">Anmelden</button></form>
   <p class="muted small">Konten für Lehrkräfte legt der Administrator in Supabase an (Authentication → Users).</p></div>`;
@@ -303,7 +304,7 @@ function renderHeader() {
   $('#figs').innerHTML = f.map(([n, l]) => `<div class="fig-c"><div class="fig-n">${esc(n)}</div><div class="fig-l">${esc(l)}</div></div>`).join('');
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === ui.view));
   const pe = document.querySelector('nav a[data-v=erfassen]'); if (pe) pe.hidden = !P();
-  $('#sub').textContent = 'Grundaufgaben 1+1 und 1·1 · ' + (P() ? 'Papier und App' : 'App');
+  $('#sub').textContent = 'Rechenfakten Klasse 5–7 · ' + (P() ? 'Papier und App' : 'App');
 }
 
 /* ---------- Ansichten ---------- */
@@ -858,7 +859,7 @@ function printCards() {
   const card = s => {
     const url = base + '#p=' + encodeURIComponent(pins[s.id]);
     let svg = ''; try { const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make(); svg = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (e) {}
-    return `<div class="card"><div><div style="font-size:9pt;color:#555">Sprint · Grundaufgaben</div><div style="font-size:14pt;font-weight:700;margin:2mm 0">Klasse ${esc(c.name)} · Kürzel ${esc(s.code)}</div><div style="margin-top:2mm">PIN:</div><div class="pin">${esc(fmtPin(pins[s.id]))}</div><div style="font-size:8pt;color:#555;margin-top:2mm">QR-Code scannen = sofort angemeldet. Karte wie einen Schlüssel behandeln.</div><div style="font-size:8pt;color:#555;word-break:break-all">${esc(base)}</div></div><div>${svg}</div></div>`;
+    return `<div class="card"><div><div style="font-size:9pt;color:#555">Sattelfest</div><div style="font-size:14pt;font-weight:700;margin:2mm 0">Klasse ${esc(c.name)} · Kürzel ${esc(s.code)}</div><div style="margin-top:2mm">PIN:</div><div class="pin">${esc(fmtPin(pins[s.id]))}</div><div style="font-size:8pt;color:#555;margin-top:2mm">QR-Code scannen = sofort angemeldet. Karte wie einen Schlüssel behandeln.</div><div style="font-size:8pt;color:#555;word-break:break-all">${esc(base)}</div></div><div>${svg}</div></div>`;
   };
   $('#print').innerHTML = `<div class="cards">${list.map(card).join('')}</div>`;
   window.print();

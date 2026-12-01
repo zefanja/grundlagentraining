@@ -153,7 +153,7 @@ def para(c, text, x, y, width, font='Sans', size=10, leading=None, color=black):
 
 def footer(c, text):
     c.setFont('Sans', 8); c.setFillColor(GREY); c.drawString(M, 9 * mm, text)
-    c.drawRightString(W - M, 9 * mm, 'Grundaufgaben-Training Kl. 5–7'); c.setFillColor(black)
+    c.drawRightString(W - M, 9 * mm, 'Sattelfest · Kl. 5–7'); c.setFillColor(black)
 
 def grid(c, items, top, bottom, cols, rows, size, solution=False, tag=False):
     """Aufgabengitter. Reihenfolge: Zeile für Zeile, links nach rechts."""
@@ -340,7 +340,7 @@ def eingang_pdf(path):
         ('Auswerten', 'Schreibtempo: Anzahl der geschriebenen Ziffern. Ziel in richtigen Aufgaben pro Minute = Schreibtempo geteilt durch 2,5, gerundet (Beispiel: 90 Ziffern → Ziel 36 Aufgaben). Mischsprints: richtige Aufgaben zählen (letzte bearbeitete Zeile × 4, minus Fehler und Lücken; das Lösungsblatt zeigt rechts die Aufgabenzahl bis zum Zeilenende) und durch 2 teilen, weil der Sprint 2 Minuten dauert. Fehler zählen. Neben jeder Lösung steht klein der Satz der Aufgabe: Kreise bei jedem Fehler den Satz ein.'),
         ('Gruppe', 'C Sicher: alle vier Werte mindestens so hoch wie das Ziel und höchstens 2 Fehler pro Sprint. A Aufbau: in mindestens einem Sprint 4 oder mehr Fehler, oder im Interview sichtbares Zählen. B Tempo: alle übrigen Kinder (meist richtig, aber unter dem Ziel).'),
         ('Startsatz', 'Gruppe A und B: der früheste Satz, in dem ein Fehler eingekreist ist. Addition und Subtraktion zählen für die A-Sätze, Multiplikation und Division für die M-Sätze. Liegen Addition und Subtraktion über dem Ziel, beginnt das Kind in den M-Sätzen. Ein Kind ohne Fehler, aber unter dem Ziel, beginnt in Stufe Flüssigkeit mit A6 (wenn Plus oder Minus langsam ist) oder sonst mit M4. Gruppe C: Erweiterungspfad, einmal pro Woche ein Erhaltungssprint.'),
-        ('In die App', 'Im Sprint-Tracker unter „Verwalten“: Kürzel, Gruppe, Schreibtempo, Satz und Stufe eintragen (Stufe Akquisition bei Gruppe A, sonst Flüssigkeit). Die vier Werte unter „Schüler“ als Eingangstest speichern.'),
+        ('In die App', 'In der App Sattelfest unter „Verwalten“: Kürzel, Gruppe, Schreibtempo, Satz und Stufe eintragen (Stufe Akquisition bei Gruppe A, sonst Flüssigkeit). Die vier Werte unter „Schüler“ als Eingangstest speichern.'),
     ]
     for t, txt in blocks:
         c.setFont('SansB', 11); c.setFillColor(TEAL); c.drawString(M, y, t)
