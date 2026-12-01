@@ -155,7 +155,7 @@ Dividend = Divisor · q + r mit q von 1 bis 9 und r von 0 bis Divisor − 1. Bei
 
 **Faktenanalyse der Lehrkraft:** eigener Reiter „Division mit Rest“. Jede Zeile ist ein Teiler, jede Spalte ein Ergebnis ohne Rest. Jede Zelle fasst die Aufgaben 42 : 6 bis 47 : 6 zusammen.
 
-**Noch offen:** Satz- und Sprintblätter auf Papier für R (`material/build.py`).
+**Papier:** Satz- und Sprintblätter für R1–R4 stehen in `Satzblaetter_Aufbaumodule.pdf` und `Sprintblaetter_Aufbaumodule.pdf` (`material/build.py`, Aufgaben aus `shared.js`). Sprintblätter: 20 % ohne Rest, 6 Malaufgaben, 3 Spalten.
 
 ---
 

@@ -7,7 +7,7 @@ Ein Trainingsprogramm, mit dem Schülerinnen und Schüler der Klassen 5–7 ihre
 | Ordner | Was | Wie benutzen |
 |---|---|---|
 | [`app/`](app/) | Lehrer- und Schüler-App mit Supabase: Schülerkonten mit PIN, Zugangskarten mit QR-Code, Sprints am Handy mit eigener Zifferntastatur, Papierwerte, Faktenanalyse | Über GitHub Pages (Zugangsdaten als Secrets) oder selbst gehostet, Anleitung in [`app/README.md`](app/README.md) |
-| [`material/`](material/) | Generator für das Druckmaterial: Eingangstest (Form A/B, Interview, Klassenauswertung), 14 Satzblätter mit Einführungsskripten, 56 Sprintblätter mit Lösungen, Kurvenblatt, Reparaturliste | `pip install -r material/requirements.txt && python material/build.py` → PDFs in `material/out/` |
+| [`material/`](material/) | Generator für das Druckmaterial: Eingangstest (Form A/B, Interview, Klassenauswertung), 14 Satzblätter mit Einführungsskripten, 56 Sprintblätter mit Lösungen, Kurvenblatt, Reparaturliste. Dazu die Aufbaumodule mit festen Aufgaben (R, T3–T6, B1–B3, Q): 15 Satzblätter und 60 Sprintblätter | `pip install -r material/requirements.txt && python material/build.py` → PDFs in `material/out/` (braucht Node für die Aufbaumodule) |
 | [`legacy/`](legacy/) | Erste Version der Lehrer-App als einzelne HTML-Datei (lief als Artifact auf claude.ai, speichert nur dort oder im Browser) | Nur noch als Referenz |
 
 ## Die Sätze
@@ -16,7 +16,7 @@ Ein Trainingsprogramm, mit dem Schülerinnen und Schüler der Klassen 5–7 ihre
 |---|---|
 | A1 +0, +1, +2 · A2 Zehnerfreunde, +10 · A3 Verdoppeln · A4 Fast-Verdoppeln · A5 +9 · A6 Zehnerübergang mit 8 und 7 · A7 Rest | M1 ·0, ·1, ·10 · M2 ·2, ·5 · M3 ·9 · M4 Quadratzahlen · M5 ·4 · M6 ·3 · M7 6·7, 6·8, 7·8 |
 
-Danach folgen **Aufbaumodule** (nur in der App), Reihenfolge wie in der Tabelle:
+Danach folgen **Aufbaumodule**, Reihenfolge wie in der Tabelle. Die Sätze mit festen Aufgaben (R, T3–T6, B1–B3, Q) gibt es auch auf Papier; die generativen Sätze nur in der App:
 
 | Modul | Sätze |
 |---|---|
