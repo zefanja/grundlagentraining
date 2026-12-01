@@ -447,3 +447,48 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
   const dsql = (await db.query(`select count(*)::int n from information_schema.columns where table_name='students' and column_name='placed'`)).rows[0].n;
   ok(dsql === 1, 'Spalte placed vorhanden');
 }
+
+// ---- Tipptempo: Nachtests, Median der letzten drei (höchstens −10 %), Kriterium mit gespeichertem Ziel ----
+{
+  const [k] = await as('authenticated',T1,`insert into classes(name) values ('Tipp') returning *`);
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,set_id,stage) values ($1,'TP','A1',1) returning *`,[k.id]);
+  await db.exec(`update students set placed = '["A","M"]' where id = '${a.id}'`);
+  const pin = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[a.id]))[0].j.pin;
+  const tok = (await as('anon',null,`select student_login_pin($1) j`,[pin]))[0].j.token;
+  const state = async () => (await as('anon',null,`select student_state($1) j`,[tok]))[0].j;
+  const tipp = async rate => (await as('anon',null,`select student_save($1,'tipp',$2,$3,0,'[]'::jsonb) j`,[tok, (await state()).set, rate]))[0].j;
+  const back = async (days, where = 'true') => db.exec(`update sprints set d = d - ${days} where student_id = '${a.id}' and mode = 'tipp' and ${where}`);
+  ok((await state()).tap_due === 'erst', 'noch kein Tipptempo: Tipptest fällig (erst)');
+  let r = await tipp(100); ok(r.tap_rate === 100 && (await state()).tap_due === null, 'erster Test 100: Tipptempo 100, heute kein weiterer');
+  await back(8); ok((await state()).tap_due === 'woche', 'eine Woche nach dem ersten Test: Nachtest (woche)');
+  r = await tipp(60); ok(r.tap_rate === 90, 'Test 60: Median 60, aber höchstens −10 % → 90 (' + r.tap_rate + ')');
+  r = await tipp(120); ok(r.tap_rate === 100, 'Test 120: Median aus 120, 60, 100 → 100 (' + r.tap_rate + ')');
+  r = await tipp(50); ok(r.tap_rate === 90, 'Test 50: Median 60, höchstens −10 % → 90 (' + r.tap_rate + ')');
+  await back(2); await db.exec(`update students set set_id = 'M1' where id = '${a.id}'`);
+  ok((await state()).tap_due === 'modul', 'letzter Test in einem anderen Modul: Nachtest (modul)');
+  await db.exec(`update students set set_id = 'A1' where id = '${a.id}'`); await back(28);
+  ok((await state()).tap_due === 'monat', 'letzter Test älter als 4 Wochen: Nachtest (monat)');
+  await db.exec(`update sprints set d = local_today() - 1 where student_id = '${a.id}' and mode = 'tipp'`);
+  ok((await state()).tap_due === null, 'Test gestern, gleiches Modul: kein Nachtest');
+  const ins = (c, g) => db.query(`insert into sprints(student_id,set_id,correct,errors,kind,medium,mode,in_class,goal) values ($1,'A1',$2,0,'T','app','sprint',true,$3) returning id`, [a.id, c, g]);
+  await ins(30, 20); await ins(31, 20);
+  ok((await state()).tap_due === null, 'zwei Sprints über 125 %: noch kein Nachtest');
+  await ins(26, 20);
+  ok((await state()).tap_due === 'schnell', 'drei Unterrichtssprints ≥ 125 % des Ziels: Nachtest (schnell)');
+  await db.exec(`update students set goal_app = 25 where id = '${a.id}'`);
+  ok((await state()).tap_due === null, 'Ziel von Hand gesetzt: kein automatischer Nachtest');
+  let e1 = null; try { await as('anon',null,`select _tap_due($1)`,[a.id]); } catch (x) { e1 = x; } ok(!!e1, 'anon cannot call _tap_due');
+  // Kriterium: jeder Sprint zählt mit dem Ziel, das beim Speichern galt
+  await db.exec(`update students set goal_app = 0, tap_rate = 60, stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);   // Ziel 20
+  const s1 = (await db.query(`insert into sprints(student_id,set_id,correct,errors,kind,medium,mode,in_class,goal) values ($1,'A1',21,0,'T','app','sprint',true,20) returning id`,[a.id])).rows[0].id;
+  await db.exec(`update students set tap_rate = 120 where id = '${a.id}'`);   // Ziel steigt auf 40
+  const s2 = (await db.query(`insert into sprints(student_id,set_id,correct,errors,kind,medium,mode,in_class,goal) values ($1,'A1',41,0,'T','app','sprint',true,40) returning id`,[a.id])).rows[0].id;
+  const adv = (await db.query(`select _advance($1,$2) j`,[a.id, s2])).rows[0].j;
+  ok(adv.advanced === 'set', 'Ziel gestiegen: früherer Sprint zählt mit seinem damaligen Ziel (21 ≥ 20), Satz geschafft');
+  await db.exec(`update students set set_id = 'A1', stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
+  await db.query(`insert into sprints(student_id,set_id,correct,errors,kind,medium,mode,in_class) values ($1,'A1',21,0,'T','app','sprint',true)`,[a.id]);
+  const s4 = (await db.query(`insert into sprints(student_id,set_id,correct,errors,kind,medium,mode,in_class) values ($1,'A1',41,0,'T','app','sprint',true) returning id`,[a.id])).rows[0].id;
+  ok((await db.query(`select _advance($1,$2) j`,[a.id, s4])).rows[0].j.advanced === null, 'ohne gespeichertes Ziel: aktuelles Ziel (21 < 40), noch nicht geschafft');
+  const sv = (await as('anon',null,`select student_save($1,'sprint','A1',5,0,'[]'::jsonb) j`,[tok]))[0].j;
+  ok((await db.query(`select goal from sprints where id = $1`,[sv.id])).rows[0].goal === 40, 'student_save speichert das Ziel mit dem Sprint');
+}

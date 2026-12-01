@@ -174,6 +174,9 @@ alter table public.sprints drop constraint if exists sprints_set_id_check;
 alter table public.sprints add constraint sprints_set_id_check check (set_id ~ '^E[1-7]$' or set_id = any(public._set_ids()));
 -- Antwort als Text (Kommazahlen, negative Zahlen, Ja/Nein); given bleibt die ganze Zahl, falls es eine ist
 alter table public.attempts add column if not exists given_t text check (length(given_t) <= 12);
+-- Ziel, das beim Speichern galt (gezählte Sprints): Steigt das Ziel später (neuer Tipptest), zählen
+-- frühere Sprints mit ihrem damaligen Ziel weiter. Leer bei älteren Einträgen: dann das aktuelle Ziel.
+alter table public.sprints add column if not exists goal int check (goal between 0 and 600);
 -- Fehlerart in den Aufbaumodulen: fakt (Grundaufgabe falsch), stelle (Stellenwert/Komma), vorzeichen
 alter table public.attempts add column if not exists err text check (err in ('fakt', 'stelle', 'vorzeichen'));
 
@@ -361,6 +364,36 @@ begin
   return json_build_object('token', tok);
 end $$;
 
+-- Muss das Kind (wieder) den Tipptest machen? Grund oder null. Höchstens ein Tipptest pro Tag wird verlangt.
+--   erst:    noch kein Tipptempo
+--   schnell: drei gezählte App-Sprints seit dem letzten Tipptest hintereinander mindestens 25 % über dem Ziel
+--   woche:   nur ein Tipptest, und der ist mindestens 7 Tage alt (am Anfang werden fast alle schneller)
+--   modul:   letzter Tipptest in einem anderen Modul (neue Aufgaben, evtl. neue Tasten)
+--   monat:   letzter Tipptest mindestens 28 Tage alt
+-- Kein Nachtest, wenn die Lehrkraft das App-Ziel von Hand gesetzt oder das Tipptempo selbst eingetragen hat.
+create or replace function public._tap_due(p_student uuid) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare s students; n int; first_d date; last_t sprints; fast boolean;
+begin
+  select * into s from students where id = p_student;
+  if s.id is null then return null; end if;
+  if coalesce(s.tap_rate, 0) = 0 then return 'erst'; end if;
+  if s.goal_app > 0 then return null; end if;
+  select count(*), min(d) into n, first_d from sprints where student_id = p_student and mode = 'tipp';
+  if n = 0 then return null; end if;
+  select * into last_t from sprints where student_id = p_student and mode = 'tipp' order by id desc limit 1;
+  if last_t.d >= local_today() then return null; end if;
+  select count(*) = 3 and bool_and(x.correct >= 1.25 * coalesce(x.goal, _goal(p_student, 'app', x.set_id))) into fast
+    from (select correct, goal, set_id from sprints
+           where student_id = p_student and mode = 'sprint' and medium = 'app' and in_class and id > last_t.id
+           order by id desc limit 3) x;
+  if fast then return 'schnell'; end if;
+  if n = 1 and local_today() - first_d >= 7 then return 'woche'; end if;
+  if left(last_t.set_id, 1) <> left(s.set_id, 1) then return 'modul'; end if;
+  if local_today() - last_t.d >= 28 then return 'monat'; end if;
+  return null;
+end $$;
+
 create or replace function public.student_state(p_token text)
 returns json language plpgsql stable security definer set search_path = public as $$
 declare sid uuid := _sid(p_token); r json;
@@ -368,7 +401,7 @@ begin
   if sid is null then return json_build_object('error', 'session'); end if;
   select json_build_object(
     'code', s.code, 'class', c.name, 'set', s.set_id, 'stage', s.stage, 'since', s.since,
-    'grp', s.grp, 'write_rate', s.write_rate, 'tap_rate', s.tap_rate,
+    'grp', s.grp, 'write_rate', s.write_rate, 'tap_rate', s.tap_rate, 'tap_due', _tap_due(s.id),
     'goal_paper', s.goal_paper, 'goal_app', s.goal_app, 'done', s.done,
     'today', local_today(),
     'window_open', class_window_open(c.id),
@@ -431,13 +464,21 @@ begin
     end if;
   end if;
 
-  insert into sprints(student_id, set_id, correct, errors, kind, medium, mode, in_class, solo)
-  values (sid, p_set, least(greatest(coalesce(p_correct,0),0),600), least(greatest(coalesce(p_errors,0),0),300), 'T', 'app', p_mode, inc, slo)
+  insert into sprints(student_id, set_id, correct, errors, kind, medium, mode, in_class, solo, goal)
+  values (sid, p_set, least(greatest(coalesce(p_correct,0),0),600), least(greatest(coalesce(p_errors,0),0),300), 'T', 'app', p_mode, inc, slo,
+          case when p_mode = 'sprint' then _goal(sid, 'app', p_set) end)
   returning id into spr;
   if slo then update solo_tickets set sprint_id = spr where id = tid; end if;
 
+  -- Tipptempo = Median der letzten drei Tipptests, höchstens 10 % unter dem bisherigen Wert
+  -- (ein einzelner schlechter oder absichtlich langsamer Test senkt das Ziel kaum)
   if p_mode = 'tipp' then
-    update students set tap_rate = least(greatest(coalesce(p_correct,0),0),600) where id = sid;
+    update students st set tap_rate = least(600, greatest(
+             (select percentile_disc(0.5) within group (order by x.correct) from
+                (select correct from sprints where student_id = sid and mode = 'tipp' order by id desc limit 3) x),
+             case when st.tap_rate > 0 then ceil(st.tap_rate * 0.9)::int else 0 end))
+     where st.id = sid;
+    return json_build_object('ok', true, 'id', spr, 'in_class', false, 'tap_rate', (select tap_rate from students where id = sid));
   end if;
 
   if jsonb_typeof(p_attempts) = 'array' then
@@ -619,7 +660,7 @@ begin
 
   -- Kontrollen
   -- Wertungssprints (ohne Unterricht) zählen nicht als Kontrolle
-  hit := not r.solo and r.correct >= _goal(p_student, r.medium, r.set_id) and r.errors <= 2;
+  hit := not r.solo and r.correct >= coalesce(r.goal, _goal(p_student, r.medium, r.set_id)) and r.errors <= 2;
   for x in select * from jsonb_array_elements(coalesce(s.done, '[]'::jsonb)) loop
     n := coalesce(jsonb_array_length(x->'checks'), 0);
     if hit and n < 3 and (x->>'d')::date + steps[n + 1] <= today
@@ -635,8 +676,8 @@ begin
   if r.set_id = s.set_id then
     select bool_or(ok) into ok_stage from (
       select medium, count(*) = 2 and bool_and(case when s.stage = 1 then errors = 0
-                                                    else correct >= _goal(p_student, medium, s.set_id) and errors <= 2 end) ok
-        from (select medium, correct, errors, row_number() over (partition by medium order by id desc) rn
+                                                    else correct >= coalesce(goal, _goal(p_student, medium, s.set_id)) and errors <= 2 end) ok
+        from (select medium, correct, errors, goal, row_number() over (partition by medium order by id desc) rn
                 from sprints where student_id = p_student and mode = 'sprint' and set_id = s.set_id
                  and (medium = 'papier' or in_class) and id > s.since_sprint) t
        where rn <= 2 group by medium) q;
@@ -734,8 +775,9 @@ begin
     delete from sprints where student_id = p_student and d = p_d and kind = p_kind and medium = 'papier';
     return json_build_object('ok', true);
   end if;
-  insert into sprints(student_id, d, set_id, correct, errors, kind, medium, mode, in_class)
-  values (p_student, p_d, p_set, least(greatest(coalesce(p_correct, 0), 0), 600), least(greatest(coalesce(p_errors, 0), 0), 300), p_kind, 'papier', 'sprint', true)
+  insert into sprints(student_id, d, set_id, correct, errors, kind, medium, mode, in_class, goal)
+  values (p_student, p_d, p_set, least(greatest(coalesce(p_correct, 0), 0), 600), least(greatest(coalesce(p_errors, 0), 0), 300), p_kind, 'papier', 'sprint', true,
+          _goal(p_student, 'papier', p_set))
   on conflict (student_id, d, kind) where medium = 'papier'
   do update set correct = excluded.correct, errors = excluded.errors
   returning id into spr;
@@ -878,6 +920,7 @@ revoke all on function public.teacher_demo_load(jsonb) from public, anon;
 revoke all on function public.teacher_demo_clear() from public, anon;
 revoke all on function public._advance(uuid,bigint) from public, anon, authenticated;
 revoke all on function public._goal(uuid,text,text) from public, anon, authenticated;
+revoke all on function public._tap_due(uuid) from public, anon, authenticated;
 revoke all on function public._fsrs_update(uuid,jsonb,float8,date) from public, anon, authenticated;
 grant execute on function public.teacher_new_pin(uuid) to authenticated;
 grant execute on function public.teacher_paper(uuid,date,text,text,int,int) to authenticated;

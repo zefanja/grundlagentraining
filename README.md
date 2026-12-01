@@ -54,6 +54,13 @@ Gezählt werden **richtige Aufgaben pro Minute**: letzte bearbeitete Zeile × 4,
 - Ziel auf Papier: Schreibtempo (Ziffern/min) ÷ 2,5
 - Ziel in der App: Tipptempo (Ziffern/min) ÷ 3 im 1+1 und 1×1. In den Aufbaumodulen gilt ein Faktor pro Satz: aus den Tipps pro Aufgabe berechnet, bei Denkaufgaben (Ja/Nein, Teilerpaare, kgV, ggT, Prozent, Kürzen) als Startwert geschätzt.
 - Ja/Nein-Sätze: Jede falsche Antwort wird abgezogen, denn beim Raten liegt man zur Hälfte richtig.
+- **Tipptest:** Er ist bei der ersten Anmeldung Pflicht. Nachgetestet wird automatisch:
+  - nach der ersten Woche
+  - beim Wechsel in ein neues Modul
+  - alle 4 Wochen
+  - nach drei Unterrichtssprints hintereinander mindestens 25 % über dem Ziel
+
+  Fürs Ziel zählt der Median der letzten drei Tests, und das Tipptempo sinkt pro Test höchstens um 10 %. Jeder gezählte Sprint speichert das Ziel, das beim Speichern galt. Steigt das Ziel, zählen frühere Sprints mit ihrem damaligen Ziel weiter. Hat die Lehrkraft das App-Ziel oder das Tipptempo von Hand gesetzt, gibt es keine automatischen Nachtests.
 
 **Automatisches OK in der App:** Sobald eine Antwort so viele Zeichen hat wie die Lösung, wird sie gewertet, auch eine falsche. Ja/Nein wird sofort gewertet. Ausnahmen:
 - **R ohne Rest:** OK tippen. Sonst würde die App verraten, dass es keinen Rest gibt.
