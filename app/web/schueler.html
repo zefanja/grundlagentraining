@@ -231,11 +231,13 @@ function stopAll() { if (loginPaste) { document.removeEventListener('paste', log
 
 /* ---------- Offline-Puffer ---------- */
 let lastAdvance = null;   // automatischer Stufen-/Satzwechsel oder bestandene Kontrolle (vom Server)
+let lastSaved = null;      // letzte Antwort des Servers (Tipptest: tap_rate)
 async function save(payload) {
-  lastAdvance = null;
+  lastAdvance = null; lastSaved = null;
   try {
     const r = await rpc('student_save', Object.assign({ p_token: token }, payload));
     if (r && r.error === 'session') { logout(true); return false; }
+    lastSaved = r;
     if (r && r.student) lastAdvance = r.student;
     return r && r.ok ? (r.solo ? 'solo' : r.in_class ? 'class' : 'ok') : false;
   } catch (e) {
@@ -409,22 +411,31 @@ async function start() {
   } catch (e) {
     if (!me) { app.innerHTML = '<div class="top"><b>Sattelfest</b></div><div class="body"><div class="err">Keine Verbindung zum Server.</div><button class="big" id="re">Noch einmal</button></div>'; $('#re').onclick = start; return; }
   }
-  if (!me.tap_rate) return viewTippIntro();   // erste Anmeldung: zuerst der Tipptest
+  if (!me.tap_rate || me.tap_due) return viewTippIntro(null, me.tap_rate ? me.tap_due : 'erst');   // erste Anmeldung oder Nachtest fällig
   viewHome();
 }
 
 /* ---------- Erste Anmeldung: Tipptest mit Erklärung (Pflicht, solange kein Tipptempo gespeichert ist) ---------- */
 const TIPP_MIN = 10;   // weniger richtige Ziffern in 30 Sekunden: Test nicht ernst genommen, noch einmal
-function viewTippIntro(note) {
+// Gründe für einen Nachtest (wie _tap_due im Schema)
+const TIPP_WHY = {
+  erst: ['Zuerst: der Tipptest', 'Bevor es losgeht, misst die App einmal, wie schnell du auf dieser Tastatur tippst. Daraus berechnet sie <b>dein persönliches Ziel</b>. So vergleichst du dich nur mit dir selbst.'],
+  woche: ['Noch einmal: der Tipptest', 'Nach der ersten Woche messen wir noch einmal. Die meisten tippen jetzt schneller als am Anfang, und <b>dein Ziel</b> soll dazu passen.'],
+  schnell: ['Stark! Neuer Tipptest', 'Du warst dreimal hintereinander deutlich über deinem Ziel. Wir messen dein Tipptempo neu, damit <b>dein Ziel</b> wieder zu dir passt.'],
+  modul: ['Neues Modul: kurzer Tipptest', 'Im neuen Modul kommen neue Aufgaben und vielleicht neue Tasten. Wir messen dein Tipptempo kurz neu, damit <b>dein Ziel</b> passt.'],
+  monat: ['Monats-Check: der Tipptest', 'Einmal im Monat messen wir dein Tipptempo neu, damit <b>dein Ziel</b> zu dir passt.']
+};
+function viewTippIntro(note, why) {
   stopAll();
+  const [title, lead] = TIPP_WHY[why] || TIPP_WHY.erst, again = why && why !== 'erst';
   app.innerHTML = `<div class="top"><div><b>Hallo ${S.esc(me.code)}</b><br><small>${S.esc(me.class)}</small></div><button class="link" id="out" style="color:#fff">Abmelden</button></div>
   <div class="body">
     ${note ? `<div class="err">${note}</div>` : ''}
     <div class="card">
-      <h1>Zuerst: der Tipptest</h1>
-      <p>Bevor es losgeht, misst die App einmal, wie schnell du auf dieser Tastatur tippst. Daraus berechnet sie <b>dein persönliches Ziel</b>. So vergleichst du dich nur mit dir selbst.</p>
+      <h1>${title}</h1>
+      <p>${lead}</p>
       <p><b>So geht’s:</b> 30 Sekunden lang erscheint groß eine Ziffer. Tippe sie unten auf der Tastatur, so schnell du kannst. Dann kommt die nächste.</p>
-      <p class="muted" style="margin-bottom:0">Rechnen musst du nichts, und falsch machen kannst du auch nichts. Tippe einfach zügig und genau.</p>
+      <p class="muted" style="margin-bottom:0">Rechnen musst du nichts, und falsch machen kannst du auch nichts. Tippe einfach zügig und genau.${again ? ' Für dein Ziel zählt der Mittelwert deiner letzten drei Tests, ein einzelner langsamer Test senkt es kaum.' : ''}</p>
       <button class="big" id="tipp">Tipptest starten</button>
     </div>
   </div>`;
@@ -714,11 +725,13 @@ function viewTipp() {
   const finish = async () => {
     if (done) return; done = true; stopAll();
     const rate = Math.round(hits * 60000 / TIPP_MS);
-    if (hits < TIPP_MIN) return viewTippIntro(`Das waren nur ${hits} Ziffern. Versuch es noch einmal und tippe so schnell du kannst.`);
+    if (hits < TIPP_MIN) return viewTippIntro(`Das waren nur ${hits} Ziffern. Versuch es noch einmal und tippe so schnell du kannst.`, me.tap_rate ? me.tap_due : 'erst');
     const first = !me.tap_rate;
     await save({ p_mode: 'tipp', p_set: me.set, p_correct: rate, p_errors: miss, p_attempts: [] });
-    me.tap_rate = rate;
-    viewHome(`<b>Tipptest: ${rate} Ziffern pro Minute.</b> Dein Ziel in der App ist jetzt ${S.goalApp(me)} richtige Aufgaben pro Minute.` + (first ? ' Jetzt kann es losgehen: Übe deinen Satz oder starte einen Sprint.' : ''));
+    // Für das Ziel zählt der Median der letzten drei Tests (vom Server); ohne Verbindung vorerst der gemessene Wert
+    const used = lastSaved && lastSaved.tap_rate ? lastSaved.tap_rate : rate;
+    me.tap_rate = used; me.tap_due = null;
+    viewHome(`<b>Tipptest: ${rate} Ziffern pro Minute.</b>` + (used !== rate ? ` Für dein Ziel zählt der Mittelwert deiner letzten Tests: ${used}.` : '') + ` Dein Ziel in der App ist jetzt ${S.goalApp(me)} richtige Aufgaben pro Minute.` + (first ? ' Jetzt kann es losgehen: Übe deinen Satz oder starte einen Sprint.' : ''));
   };
   onKey = k => {
     if (done || !/^[0-9]$/.test(k)) return;

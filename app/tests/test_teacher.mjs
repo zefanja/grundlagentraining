@@ -15,6 +15,7 @@ let id=1;for(let i=10;i>=0;i--){T.sprints.push({id:id++,student_id:'s1',d:add(to
 T.sprints.push({id:id++,student_id:'s1',d:today,set_id:'M5',correct:33,errors:0,kind:'T',medium:'app',mode:'sprint',in_class:true,solo:true,created_at:today+'zz'});
 for(let i=0;i<1500;i++) T.sprints.push({id:id++,student_id:'s1',d:add(today,-(i%50)),set_id:'M5',correct:5,errors:0,kind:'T',medium:'app',mode:'ueben',in_class:false,solo:false,created_at:add(today,-(i%50))+'u'});
 T.sprints.push({id:id++,student_id:'s1',d:add(today,-30),set_id:'M1',correct:20,errors:0,kind:'T',medium:'app',mode:'einstufung',in_class:false,skipped:true,created_at:add(today,-30)});
+T.sprints.push({id:id++,student_id:'s1',d:add(today,-40),set_id:'M4',correct:90,errors:0,kind:'T',medium:'app',mode:'tipp',in_class:false,solo:false,created_at:add(today,-40)+'t'});
 const calls=[];
 class B{constructor(t){this.t=t;this.f=[];this.op='select';this.p=null;this.one=false;this.rng=null}
  select(c,o){this.cnt=!!(o&&o.count);this.head=!!(o&&o.head);return this} neq(k,v){this.f.push(r=>r[k]!==v);return this} limit(n){this.lim=n;return this} insert(p){this.op='insert';this.p=Array.isArray(p)?p:[p];return this} update(p){this.op='update';this.p=p;return this} delete(){this.op='delete';return this}
@@ -57,6 +58,8 @@ ok(d.querySelector('#chart').innerHTML.includes('polyline'),'chart drawn');
 ok(d.querySelector('#chart').innerHTML.includes('Ziel App'),'two goals');
 ok(d.querySelector('#chart').innerHTML.includes('Wertungssprint (selbst)')&&d.body.textContent.includes('App · Wertungssprint (selbst)'),'Wertungssprint in Kurve und Einträgen gekennzeichnet');
 ok(d.querySelector('#stufacts table')!=null,'student facts table');
+ok(/Tipptempo/.test(d.body.textContent)&&/Aktuell 90 Ziffern pro Minute/.test(d.body.textContent)&&/Nächster Tipptest: eine Woche nach dem ersten Test/.test(d.body.textContent),'Tipptempo: aktueller Wert, Verlauf, nächster Nachtest');
+ok(/Tipptest fällig/.test(d.body.textContent),'Hinweis: Tipptest fällig');
 ok(/Üben ohne Zeit \(App\): 1500-mal/.test(d.querySelector('#stuprac').textContent)&&![...d.querySelectorAll('table td')].some(td=>td.textContent==='5'&&/Üben/.test(td.parentNode.textContent)),'Üben-Einträge: nicht mitgeladen, als Hinweis beim Kind '+d.querySelector('#stuprac').textContent);
 ok(/Übersprungen: M1/.test(d.body.textContent)&&d.body.textContent.includes('Einstufung (30 s) · übersprungen'),'Einstufung: übersprungene Sätze und Eintrag');
 { const s1=T.students.find(x=>x.id==='s1'), keep={set_id:s1.set_id,stage:s1.stage,since:s1.since,since_sprint:s1.since_sprint,placed:s1.placed};

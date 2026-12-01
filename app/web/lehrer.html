@@ -251,7 +251,7 @@ async function fetchAll(builderFn) {
   const err = res.find(r => r.error); if (err) throw err.error;
   return first.data.concat(...res.map(r => r.data));
 }
-const SPRINT_COLS = 'id,student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,skipped,created_at';
+const SPRINT_COLS = 'id,student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,skipped,goal,created_at';
 async function loadClasses() { classes = await q(sb.from('classes').select('*').order('created_at'), 'Klassen'); if (!classes.some(c => c.id === ui.cls)) ui.cls = classes[0] ? classes[0].id : null; }
 async function loadClass() {
   students = []; sprints = []; factCache = {};
@@ -286,6 +286,29 @@ function placeOpen(s) {
   return s.set_id === m + '1' || !!(last && last.mode === 'einstufung' && last.skipped);
 }
 const skippedSets = s => rowsOf(s.id).filter(r => r.mode === 'einstufung' && r.skipped).map(r => r.set_id);
+// Verlauf der Tipptests eines Kindes: gemessen, und was fürs Ziel zählt (Median der letzten drei, höchstens −10 %)
+function tapHistory(s) {
+  const taps = rowsOf(s.id).filter(r => r.mode === 'tipp').slice(-8).reverse();
+  const td = tapDue(s);
+  const head = `<p class="small">Aktuell <b>${s.tap_rate || '–'}</b> Ziffern pro Minute · App-Ziel ${S.goalApp(s)}${s.goal_app ? ' (von Hand gesetzt, Tipptests ändern es nicht)' : ''}${td ? ' · <span class="chip">Nächster Tipptest: ' + esc(TAP_WHY[td]) + '</span>' : ''}</p>`;
+  return head + (taps.length ? `<table><thead><tr><th>Datum</th><th class="num">gemessen</th><th>Satz</th></tr></thead><tbody>${taps.map(r => `<tr><td>${fmt(r.d)}</td><td class="num">${r.correct}</td><td class="set">${esc(r.set_id)}</td></tr>`).join('')}</tbody></table><p class="muted small">Fürs Ziel zählt der Median der letzten drei Tests; das Tipptempo sinkt pro Test höchstens um 10 %. Nachtest nach der ersten Woche, bei einem neuen Modul, alle 4 Wochen und nach 3 Unterrichtssprints mindestens 25 % über dem Ziel.</p>` : '<p class="muted small">Noch kein Tipptest in der App' + (s.tap_rate ? ' (Tipptempo von Hand eingetragen, kein automatischer Nachtest).' : '.') + '</p>');
+}
+// Nachtest des Tipptempos (wie _tap_due im Schema): Grund oder null
+const TAP_WHY = { erst: 'noch kein Tipptest', schnell: '3× mindestens 25 % über dem Ziel', woche: 'eine Woche nach dem ersten Test', modul: 'neues Modul', monat: 'älter als 4 Wochen' };
+function tapDue(s) {
+  if (!s.tap_rate) return 'erst';
+  if (s.goal_app > 0) return null;
+  const rows = rowsOf(s.id), taps = rows.filter(r => r.mode === 'tipp');
+  if (!taps.length) return null;
+  const last = taps.reduce((a, r) => (r.id || 0) > (a.id || 0) ? r : a), t = today();
+  if (last.d >= t) return null;
+  const fast = rows.filter(r => r.mode === 'sprint' && r.medium === 'app' && r.in_class && (r.id || 0) > (last.id || 0)).slice(-3);
+  if (fast.length === 3 && fast.every(r => r.correct >= 1.25 * (r.goal || S.goalApp(s, r.set_id)))) return 'schnell';
+  if (taps.length === 1 && dnum(t) - dnum(taps[0].d) >= 7) return 'woche';
+  if (last.set_id[0] !== s.set_id[0]) return 'modul';
+  if (dnum(t) - dnum(last.d) >= 28) return 'monat';
+  return null;
+}
 function dueChecks(s) { const out = []; (s.done || []).forEach(x => { const n = (x.checks || []).length; if (n < CHECKS.length) { const dd = addDays(x.d, CHECKS[n]); if (dd <= today()) out.push({ set: x.set, d: dd, late: dnum(today()) - dnum(dd) > 7 }); } }); return out; }
 function status(s, src) {
   const rows = (Array.isArray(src) ? src.filter(r => r.student_id === s.id) : rowsOf(s.id)).filter(r => r.mode === 'sprint');
@@ -293,7 +316,8 @@ function status(s, src) {
   const cur = counted.filter(r => r.set_id === s.set_id && (r.id == null || r.id > (s.since_sprint || 0)));
   const gP = S.goalPaper(s), gA = S.goalApp(s);
   const last2 = m => cur.filter(r => r.medium === m).slice(-2);
-  const met = m => { const l = last2(m), g = m === 'app' ? gA : gP; return s.stage === 2 && l.length === 2 && l.every(r => r.correct >= g && r.errors <= 2); };
+  // Jeder Sprint zählt mit dem Ziel, das beim Speichern galt (r.goal); ältere Einträge ohne gespeichertes Ziel: aktuelles Ziel
+  const met = m => { const l = last2(m), g = m === 'app' ? gA : gP; return s.stage === 2 && l.length === 2 && l.every(r => r.correct >= (r.goal || g) && r.errors <= 2); };
   const acc = m => { const l = last2(m); return s.stage === 1 && l.length === 2 && l.every(r => r.errors === 0); };
   const days = dnum(today()) - dnum(s.since);
   const st = { rows, cur, gP, gA, days, metP: met('papier'), metA: met('app'), acc: acc('papier') || acc('app') };
@@ -309,6 +333,9 @@ function hints(s, st, btn) {
   if (st.acc) h += `<span class="chip ok">2× fehlerfrei</span>${btn ? `<button class="sm" data-act="stage" data-sid="${esc(s.id)}">Weiter zu Flüssigkeit</button>` : ''}`;
   if (st.stall) h += `<span class="chip bad">Stillstand seit ${st.days} Tagen</span>`;
   if (placeOpen(s)) h += `<span class="chip info" title="Das Kind macht in der App zuerst die Einstufung für dieses Modul">Einstufung offen</span>`;
+  const td = tapDue(s);
+  if (td === 'schnell') h += `<span class="chip info" title="Drei Unterrichtssprints in der App hintereinander mindestens 25 % über dem Ziel. Beim nächsten Öffnen macht das Kind einen neuen Tipptest.">Ziel prüfen: Tipptest folgt</span>`;
+  else if (td && td !== 'erst') h += `<span class="chip" title="Das Kind macht beim nächsten Öffnen der App einen neuen Tipptest (${esc(TAP_WHY[td])}).">Tipptest fällig</span>`;
   st.due.forEach(d => { h += d.late ? `<span class="chip bad" title="Seit mehr als 7 Tagen fällig: noch kein Sprint mit Zielwert">Kontrolle ${esc(d.set)} überfällig</span>` : `<span class="chip info" title="Wird automatisch bestanden, sobald ein Sprint das Ziel erreicht">Kontrolle ${esc(d.set)} fällig</span>`; });
   return h || '<span class="muted small">–</span>';
 }
@@ -390,6 +417,7 @@ function viewSchueler() {
   <div class="grid2">
     <div><h3>Schwächste Aufgaben in der App (60 Tage)</h3><div id="stufacts" class="muted small">Lädt…</div>
       <h3 style="margin-top:24px">Wiederholung (FSRS)</h3><div id="stumem" class="muted small">Lädt…</div>
+      <h3 style="margin-top:24px">Tipptempo</h3>${tapHistory(s)}
       <h3 style="margin-top:24px">Einstufung</h3><p class="small">${skippedSets(s).length ? 'Übersprungen: <b>' + skippedSets(s).map(esc).join(', ') + '</b> (keine Kontrollen, bleiben in der Wiederholung).' : 'Noch keine Sätze übersprungen.'} ${placeOpen(s) ? '<span class="chip info">Einstufung offen</span>' : ''}</p>
       <p class="muted small">Zu Beginn jedes Moduls macht das Kind in der App pro Satz einen 30-Sekunden-Sprint (mindestens halbes Ziel, mindestens 95 % richtig = übersprungen). Jeder Satz hat nur einen Versuch.</p>
       ${placeOpen(s) ? '' : `<button class="sm" data-act="replace" data-sid="${esc(s.id)}">Einstufung für Modul ${esc(s.set_id[0])} neu freigeben (zurück auf ${esc(s.set_id[0])}1)</button>`}

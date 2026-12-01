@@ -168,4 +168,19 @@ const solveYN = t => { let m = t.match(/^(\d+) durch (\d+)\?$/); if (m) return +
   ok(/6richtig0Fehler/.test(fig(A.d)), 'B1: 6 richtig');
   ok(A.errs.length === 0, 'B1: keine Skriptfehler ' + A.errs.join('|'));
 }
+// Nachtest: eine Woche nach dem ersten Tipptest; fürs Ziel zählt der Median (höchstens −10 %)
+{
+  const dom2 = await student('TPK2', 'M3');   // Kind mit Tipptempo 120; der Test liegt 8 Tage zurück
+  await db.query(`insert into sprints(student_id,d,set_id,correct,errors,kind,medium,mode,in_class) values ($1, local_today() - 8, 'M3', 120, 0, 'T', 'app', 'tipp', false)`, [dom2.st.id]);
+  // Seite neu aufbauen: Zustand wird beim Start geladen
+  dom2.d.querySelector('#out').click(); await sleep(400);
+  const pin = (await as('authenticated', T1ID, `select teacher_new_pin($1) j`, [dom2.st.id]))[0].j.pin;
+  const pinEl = dom2.d.querySelector('#pin'); pinEl.value = pin; pinEl.dispatchEvent(new dom2.w.Event('input', { bubbles: true })); await sleep(700);
+  ok(/Noch einmal: der Tipptest/.test(dom2.d.body.textContent) && /Mittelwert deiner letzten drei Tests/.test(dom2.d.body.textContent) && !dom2.d.querySelector('#go'), 'Nachtest nach einer Woche: Erklärung, vor dem Sprint');
+  dom2.d.querySelector('#tipp').click(); await sleep(2700);
+  dom2.w.__clock(0); for (let i = 0; i < 20; i++) dom2.press(dom2.d.querySelector('#tg').textContent);
+  dom2.w.__adv(30001); await sleep(500);
+  ok(/Tipptest: 40 Ziffern/.test(dom2.d.body.textContent) && /Mittelwert deiner letzten Tests: 108/.test(dom2.d.body.textContent) && dom2.d.querySelector('#go'), 'gemessen 40, fürs Ziel zählt 108 (Median, höchstens −10 %): ' + (dom2.d.body.textContent.match(/Tipptest:[^.]*\.[^.]*\./) || [''])[0]);
+  ok(dom2.errs.length === 0, 'Nachtest: keine Skriptfehler ' + dom2.errs.join('|'));
+}
 process.exit();
