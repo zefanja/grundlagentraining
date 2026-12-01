@@ -8,7 +8,7 @@ html=html.replace('<script src="config.js"></script>','<script>window.SPRINT_CON
 const today=new Date().toISOString().slice(0,10);
 const add=(s,n)=>new Date(Date.parse(s)+n*864e5).toISOString().slice(0,10);
 const T={classes:[{id:'c1',name:'6b',join_code:'K7M3QX',created_at:'1',paper:true}],
- students:[{id:'s1',class_id:'c1',code:'01',grp:'B',write_rate:90,tap_rate:120,goal_paper:0,goal_app:0,set_id:'M5',stage:2,since:add(today,-20),done:[{set:'M4',d:add(today,-21),checks:[]}],diag:[],has_pin:true},
+ students:[{id:'s1',class_id:'c1',code:'01',grp:'B',write_rate:90,tap_rate:90,goal_paper:0,goal_app:0,set_id:'M5',stage:2,since:add(today,-20),done:[{set:'M4',d:add(today,-21),checks:[]}],diag:[],has_pin:true},
            {id:'s2',class_id:'c1',code:'02',grp:'A',write_rate:0,tap_rate:0,goal_paper:0,goal_app:0,set_id:'A6',stage:1,since:add(today,-3),done:[],diag:[],has_pin:false}],
  sprints:[], fact_memory:[{student_id:'s1',fact:'7 · 8',set_id:'M7',stability:2,last_review:add(today,-12),due:add(today,-10),reps:3,lapses:2},{student_id:'s1',fact:'3 · 4',set_id:'M5',stability:40,last_review:add(today,-3),due:add(today,37),reps:4,lapses:0},{student_id:'s2',fact:'2 + 2',set_id:'A3',stability:5,last_review:today,due:add(today,5),reps:1,lapses:0}]};
 let id=1;for(let i=10;i>=0;i--){T.sprints.push({id:id++,student_id:'s1',d:add(today,-i),set_id:'M5',correct:28+i%3,errors:1,kind:'T',medium:'papier',mode:'sprint',created_at:add(today,-i)});T.sprints.push({id:id++,student_id:'s1',d:add(today,-i),set_id:'M5',correct:24+(10-i),errors:0,kind:'T',medium:'app',mode:'sprint',in_class:true,created_at:add(today,-i)+'z'});}
