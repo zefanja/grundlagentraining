@@ -92,6 +92,18 @@ Nach jedem zählenden Sprint (Papierwert, App-Sprint im Unterrichtsfenster oder 
 - **Kontrollen** 7, 14 und 28 Tage nach Satzende: Eine fällige Kontrolle gilt als bestanden, sobald ein zählender Sprint in der Schule (nicht ein Wertungssprint) das Ziel erreicht (höchstens 2 Fehler). Höchstens eine pro Satz und Tag. Ist eine Kontrolle seit mehr als 7 Tagen fällig, zeigt die Lehrer-App „überfällig“.
 - Nach der 28-Tage-Kontrolle gilt der Satz als gefestigt. Er bleibt über die Mischung der Sprints im Training, gesteuert durch FSRS (siehe unten).
 
+## Einstufung in der App
+
+Starke Kinder müssen bekannte Sätze nicht durchlaufen. Zu Beginn jedes Moduls (erster Satz, Stufe Akquisition) zeigt die Schüler-App statt der Sprint-Knöpfe die **Einstufung**:
+
+- Pro Satz ein **30-Sekunden-Sprint** nur mit Aufgaben dieses Satzes.
+- **Bestanden** (mindestens das halbe App-Ziel und mindestens 95 % richtig): Der Satz wird übersprungen, es geht direkt mit der Einstufung des nächsten Satzes weiter, auch ins nächste Modul.
+- **Nicht bestanden:** Hier beginnt das Kind. War es genau genug und nur zu langsam, startet es gleich in Stufe Flüssigkeit, sonst in Akquisition. Die Einstufung für dieses Modul ist damit beendet.
+- **Ein Versuch pro Satz:** Der Start wird auf dem Server gespeichert. Wer abbricht und neu startet, beginnt in diesem Satz. Das Ergebnis muss innerhalb von 5 Minuten ankommen.
+- Übersprungene Sätze bekommen **keine Kontrollen**; sie bleiben über die Mischung der Sprints (30 % die zwei Sätze davor, 20 % ältere) in der Wiederholung. Einstufungssprints zählen nicht für Stufe und Satz.
+- Der erste zählende Sprint im Modul (Unterricht, Wertungssprint oder Papier) beendet die Einstufung für dieses Modul. Bestehende Kinder gelten in den Modulen, in denen sie schon gezählte Sprints haben, als eingestuft.
+- Lehrer-App: Hinweis „Einstufung offen“, unter *Schüler → Einstufung* die übersprungenen Sätze und der Knopf „Einstufung für Modul … neu freigeben“ (setzt das Kind auf den ersten Satz des Moduls zurück). Wer den Papier-Eingangstest nutzt, trägt den Startsatz wie bisher ein; mit Stufe Flüssigkeit oder einem Satz mitten im Modul entfällt die Einstufung.
+
 ## Wiederholung pro Aufgabe (FSRS)
 
 Die App führt für jedes Kind und jede Aufgabe ein Gedächtnis nach **FSRS-4.5** (Free Spaced Repetition Scheduler, Standardparameter):

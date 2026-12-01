@@ -13,6 +13,7 @@ const T={classes:[{id:'c1',name:'6b',join_code:'K7M3QX',created_at:'1',paper:tru
  sprints:[], fact_memory:[{student_id:'s1',fact:'7 · 8',set_id:'M7',stability:2,last_review:add(today,-12),due:add(today,-10),reps:3,lapses:2},{student_id:'s1',fact:'3 · 4',set_id:'M5',stability:40,last_review:add(today,-3),due:add(today,37),reps:4,lapses:0},{student_id:'s2',fact:'2 + 2',set_id:'A3',stability:5,last_review:today,due:add(today,5),reps:1,lapses:0}]};
 let id=1;for(let i=10;i>=0;i--){T.sprints.push({id:id++,student_id:'s1',d:add(today,-i),set_id:'M5',correct:28+i%3,errors:1,kind:'T',medium:'papier',mode:'sprint',created_at:add(today,-i)});T.sprints.push({id:id++,student_id:'s1',d:add(today,-i),set_id:'M5',correct:24+(10-i),errors:0,kind:'T',medium:'app',mode:'sprint',in_class:true,created_at:add(today,-i)+'z'});}
 T.sprints.push({id:id++,student_id:'s1',d:today,set_id:'M5',correct:33,errors:0,kind:'T',medium:'app',mode:'sprint',in_class:true,solo:true,created_at:today+'zz'});
+T.sprints.push({id:id++,student_id:'s1',d:add(today,-30),set_id:'M1',correct:20,errors:0,kind:'T',medium:'app',mode:'einstufung',in_class:false,skipped:true,created_at:add(today,-30)});
 const calls=[];
 class B{constructor(t){this.t=t;this.f=[];this.op='select';this.p=null;this.one=false;this.rng=null}
  select(){return this} insert(p){this.op='insert';this.p=Array.isArray(p)?p:[p];return this} update(p){this.op='update';this.p=p;return this} delete(){this.op='delete';return this}
@@ -54,6 +55,11 @@ ok(d.querySelector('#chart').innerHTML.includes('polyline'),'chart drawn');
 ok(d.querySelector('#chart').innerHTML.includes('Ziel App'),'two goals');
 ok(d.querySelector('#chart').innerHTML.includes('Wertungssprint (selbst)')&&d.body.textContent.includes('App · Wertungssprint (selbst)'),'Wertungssprint in Kurve und Einträgen gekennzeichnet');
 ok(d.querySelector('#stufacts table')!=null,'student facts table');
+ok(/Übersprungen: M1/.test(d.body.textContent)&&d.body.textContent.includes('Einstufung (30 s) · übersprungen'),'Einstufung: übersprungene Sätze und Eintrag');
+{ const s1=T.students.find(x=>x.id==='s1'), keep={set_id:s1.set_id,stage:s1.stage,since:s1.since,since_sprint:s1.since_sprint,placed:s1.placed};
+  w.confirm=()=>true; click('[data-act=replace]'); await sleep(100);
+  ok(s1.set_id==='M1'&&s1.stage===1&&Array.isArray(s1.placed)&&!s1.placed.includes('M')&&/Einstufung offen/.test(d.body.textContent),'Einstufung neu freigegeben: zurück auf M1, Hinweis');
+  Object.assign(s1,keep); await go('schueler'); await sleep(100); }
 { const m=d.querySelector('#stumem'); ok(m&&/2 Fakten im Gedächtnis/.test(m.textContent)&&/1<\/b> heute fällig|1 heute fällig/.test(m.innerHTML.replace(/<b>/g,''))&&m.querySelector('tbody tr td').textContent==='7 · 8'&&/seit 10 T\./.test(m.textContent),'FSRS-Bereich: Gedächtnis, fällig, wackeligster Fakt zuerst: '+(m&&m.textContent.slice(0,120))); }
 await go('fakten'); await sleep(100);
 ok(d.querySelector('.hm')!=null&&d.querySelector('#worst table')!=null,'heatmap + worst');
