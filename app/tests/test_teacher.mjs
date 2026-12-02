@@ -53,6 +53,11 @@ ok(calls.some(c=>c.startsWith('paper:')&&c.includes('"p_correct":17')),'paper rp
   i2.value='';i2.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(50); }
 ok(d.querySelector('#figs').textContent.includes('1 / 2'),'header counts '+d.querySelector('#figs').textContent.slice(0,40));
 await go('klasse'); ok(d.querySelector('main table tbody tr')!=null,'klasse table');
+{ const rows=[...d.querySelectorAll('#devpanel .dv')].map(r=>[r.querySelector('.code').textContent,r.querySelector('.num').textContent,r.querySelector('.dv-bar').className]);
+  const tiles=[...d.querySelectorAll('.tiles .tile')].map(t=>t.textContent.replace(/\s+/g,' ').trim());
+  ok(rows.length===1&&rows[0][0]==='01'&&rows[0][1]==='+10 %'&&/pos/.test(rows[0][2]),'Abweichung vom Ziel: 01 im letzten gezählten Sprint +10 % (33 bei Ziel 30) '+JSON.stringify(rows));
+  ok(/Noch kein gezählter Sprint: 02/.test(d.querySelector('#devpanel').textContent)&&tiles.includes('1auf oder über dem Ziel')&&tiles.includes('+10 %Median der Klasse'),'Übersicht: Kacheln und Kinder ohne Sprint '+JSON.stringify(tiles));
+  ok(d.querySelector('#devpanel details table tbody tr td:last-child').textContent==='+10 %','Tabellenansicht der Abweichung'); }
 await go('schueler'); await sleep(100);
 ok(d.querySelector('#chart').innerHTML.includes('polyline'),'chart drawn');
 ok(d.querySelector('#chart').innerHTML.includes('Ziel App'),'two goals');

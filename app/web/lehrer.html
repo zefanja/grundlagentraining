@@ -12,7 +12,7 @@
    COLOUR white ground, deep teal band, coral for what needs action, violet for app values
    TYPE system UI (no external fonts: data protection), tabular figures
    LAYOUT teal band with title, class and five figures; tabs; content full width. Phone: stacked */
-:root{color-scheme:light dark;--c-paper:light-dark(#00897b,#00a596);--c-app:light-dark(#6a4fb3,#9a82ea);--bg:light-dark(#ffffff,#0e1716);--ink:light-dark(#12201f,#e6efed);--muted:light-dark(#5b6b69,#9fb2af);--line:light-dark(#dfe7e5,#24322f);--soft:light-dark(#eef6f5,#15211f);--teal:light-dark(#0f6e6e,#1b8a86);--coral:light-dark(#d9452f,#ff7a63);--coral-soft:light-dark(#fde9e5,#3a1f1a);--ok:light-dark(#0f6e6e,#5fd0c6);--ok-soft:light-dark(#e3f3f1,#163330);--app:light-dark(#6a4fb3,#a68cf0);--panel:light-dark(#f7faf9,#121d1c)}
+:root{color-scheme:light dark;--c-above:light-dark(#00897b,#2bb3a5);--c-below:light-dark(#d9452f,#f0654f);--c-paper:light-dark(#00897b,#00a596);--c-app:light-dark(#6a4fb3,#9a82ea);--bg:light-dark(#ffffff,#0e1716);--ink:light-dark(#12201f,#e6efed);--muted:light-dark(#5b6b69,#9fb2af);--line:light-dark(#dfe7e5,#24322f);--soft:light-dark(#eef6f5,#15211f);--teal:light-dark(#0f6e6e,#1b8a86);--coral:light-dark(#d9452f,#ff7a63);--coral-soft:light-dark(#fde9e5,#3a1f1a);--ok:light-dark(#0f6e6e,#5fd0c6);--ok-soft:light-dark(#e3f3f1,#163330);--app:light-dark(#6a4fb3,#a68cf0);--panel:light-dark(#f7faf9,#121d1c)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
@@ -68,6 +68,21 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .fig{position:relative;min-height:300px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 svg text{font:13px system-ui,sans-serif;fill:var(--muted);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+/* Abweichung vom Ziel je Kind (Nulllinie in der Mitte; Farben geprüft: Farbsehschwäche, Kontrast, hell und dunkel) */
+.dv{display:grid;grid-template-columns:4.2em minmax(0,1fr) 4.2em;gap:10px;align-items:center;min-height:22px;border-radius:6px}
+.dv:hover{background:var(--soft)}
+.dv .code{font-weight:600;text-decoration:none;color:var(--ink)}
+.dv-track{position:relative;height:22px}
+.dv-zero{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--muted)}
+.dv-bar{position:absolute;top:6px;height:10px}
+.dv-bar.pos{background:var(--c-above);border-radius:0 4px 4px 0}
+.dv-bar.neg{background:var(--c-below);border-radius:4px 0 0 4px}
+.dv.old .dv-bar{opacity:.4}
+.dv .num{text-align:right;font-variant-numeric:tabular-nums}
+.dv-axis{display:grid;grid-template-columns:4.2em minmax(0,1fr) 4.2em;gap:10px;font-size:12px;color:var(--muted);margin-top:4px}
+.dv-axis div{display:flex;justify-content:space-between}
+.legend i.above{background:var(--c-above);height:10px;width:12px}
+.legend i.below{background:var(--c-below);height:10px;width:12px}
 .rowbar{display:grid;grid-template-columns:3.2em minmax(0,1fr) 2.5em;gap:10px;align-items:center;margin:6px 0}
 .rowbar .b{height:18px;background:var(--teal);border-radius:4px}
 .empty{padding:32px;text-align:center;border:1px dashed var(--line);border-radius:12px}
@@ -397,6 +412,35 @@ function viewErfassen() {
   ${students.length ? `<div class="scroll"><table id="sheet"><thead><tr><th>Kürzel</th><th>Satz</th><th class="num">Ziel</th><th class="hide-s">Papier, letzte 10</th><th class="num">Aufgaben richtig</th><th class="num">Fehler</th><th class="hide-s num">App zuletzt</th><th>Hinweis</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Diese Klasse hat noch keine Kinder.</div>'}
   <p class="muted small">Papier und App haben getrennte Ziele: Papier = Schreibtempo ÷ 2,5, App = Tipptempo ÷ 4 (beides in richtigen Aufgaben pro Minute). Das Kriterium gilt erfüllt, wenn es in einem der beiden Medien zweimal in Folge erreicht ist.</p>`;
 }
+// Letzter gezählter Sprint (Papier oder App im Unterricht) je Kind im Vergleich zu seinem Ziel.
+// Ziel = das beim Speichern gespeicherte (r.goal), bei älteren Einträgen das aktuelle Ziel des Mediums.
+function lastVsGoal(s) {
+  const rows = rowsOf(s.id).filter(r => r.mode === 'sprint' && (r.medium === 'papier' ? P() : r.in_class));
+  const r = rows[rows.length - 1]; if (!r) return null;
+  const goal = r.goal || (r.medium === 'papier' ? S.goalPaper(s) : S.goalApp(s, r.set_id)); if (!goal) return null;
+  return { r, goal, dev: r.correct / goal - 1, age: dnum(today()) - dnum(r.d) };
+}
+const sgnPct = v => (v > 0.0005 ? '+' : v < -0.0005 ? '−' : '±') + Math.round(Math.abs(v) * 100) + ' %';
+function classDeviation() {
+  const items = students.map(s => ({ s, x: lastVsGoal(s) }));
+  const have = items.filter(i => i.x).sort((a, b) => b.x.dev - a.x.dev || a.s.code.localeCompare(b.s.code)), none = items.filter(i => !i.x);
+  const over = have.filter(i => i.x.dev >= 0).length, near = have.filter(i => i.x.dev < 0 && i.x.dev >= -0.1).length, far = have.filter(i => i.x.dev < -0.1).length;
+  const devs = have.map(i => i.x.dev).sort((a, b) => a - b), med = devs.length ? (devs.length % 2 ? devs[(devs.length - 1) / 2] : (devs[devs.length / 2 - 1] + devs[devs.length / 2]) / 2) : null;
+  const lim = Math.min(1, Math.max(0.25, ...devs.map(Math.abs)));   // Achse ±25 % bis ±100 %, größere Werte am Rand abgeschnitten
+  const w = v => Math.min(Math.abs(v), lim) / lim * 50;
+  const tile = (n, l) => `<div class="tile"><div class="n">${esc(String(n))}</div><div class="l">${esc(l)}</div></div>`;
+  const tip = i => `${i.s.code} · ${i.x.r.set_id} · ${i.x.r.correct} richtige bei Ziel ${i.x.goal} (${i.x.r.medium === 'papier' ? 'Papier' : 'App'}, ${fmt(i.x.r.d)})`;
+  const rows = have.map(i => `<div class="dv${i.x.age > 14 ? ' old' : ''}" title="${esc(tip(i))}"><a class="code" href="#schueler" data-act="stu" data-sid="${esc(i.s.id)}">${esc(i.s.code)}</a><div class="dv-track"><span class="dv-zero"></span><i class="dv-bar ${i.x.dev >= 0 ? 'pos' : 'neg'}" style="${i.x.dev >= 0 ? 'left:50%' : 'right:50%'};width:${w(i.x.dev).toFixed(1)}%"></i></div><span class="num">${sgnPct(i.x.dev)}</span></div>`).join('');
+  const table = have.map(i => `<tr><td>${esc(i.s.code)}</td><td class="set">${esc(i.x.r.set_id)}</td><td>${fmt(i.x.r.d)}</td><td>${i.x.r.medium === 'papier' ? 'Papier' : 'App'}</td><td class="num">${i.x.r.correct}</td><td class="num">${i.x.goal}</td><td class="num">${sgnPct(i.x.dev)}</td></tr>`).join('');
+  return `<div class="tiles">${tile(over, 'auf oder über dem Ziel')}${tile(near, 'knapp darunter (bis −10 %)')}${tile(far, 'deutlich darunter')}${tile(med == null ? '–' : sgnPct(med), 'Median der Klasse')}${none.length ? tile(none.length, 'noch kein gezählter Sprint') : ''}</div>
+  <div class="panel" style="margin-bottom:24px" id="devpanel"><h3>Letzter Sprint im Vergleich zum Ziel</h3>
+    <p class="muted small">Je Kind der letzte gezählte Sprint (${P() ? 'Papier oder App im Unterricht' : 'App im Unterricht'}): wie viel Prozent über oder unter dem persönlichen Richtwert. Blass = älter als 14 Tage. Antippen öffnet das Kind.</p>
+    <div class="legend"><span><i class="above"></i>über dem Ziel</span><span><i class="below"></i>unter dem Ziel</span></div>
+    ${have.length ? rows + `<div class="dv-axis"><span></span><div><span>−${Math.round(lim * 100)} %</span><span>Ziel</span><span>+${Math.round(lim * 100)} %</span></div><span></span></div>` : '<p class="muted small">Noch keine gezählten Sprints.</p>'}
+    ${none.length ? `<p class="muted small" style="margin-top:10px">Noch kein gezählter Sprint: ${none.map(i => esc(i.s.code)).join(', ')}</p>` : ''}
+    ${have.length ? `<details class="tbl"><summary>Als Tabelle</summary><div class="scroll"><table><thead><tr><th>Kürzel</th><th>Satz</th><th>Datum</th><th>Medium</th><th class="num">Richtig</th><th class="num">Ziel</th><th class="num">Abweichung</th></tr></thead><tbody>${table}</tbody></table></div></details>` : ''}
+  </div>`;
+}
 function viewKlasse() {
   if (!students.length) return '<div class="empty">Noch keine Kinder in dieser Klasse.</div>';
   const t = today(), list = students.map(s => ({ s, st: status(s) })).sort((a, b) => S.IDS.indexOf(a.s.set_id) - S.IDS.indexOf(b.s.set_id) || a.s.code.localeCompare(b.s.code));
@@ -404,7 +448,7 @@ function viewKlasse() {
   const mx = Math.max(...Object.values(counts));
   const bars = S.IDS.filter(id => counts[id]).map(id => `<div class="rowbar"><span class="set">${id}</span><div><div class="b" style="width:${counts[id] / mx * 100}%" title="${esc(S.setName(id))}"></div></div><span class="num">${counts[id]}</span></div>`).join('');
   const rows = list.map(({ s, st }) => `<tr><td class="code"><a href="#schueler" data-act="stu" data-sid="${esc(s.id)}">${esc(s.code)}</a></td><td>${esc(s.grp)}</td><td><span class="set">${esc(s.set_id)}</span> <span class="muted small">${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'}</span></td><td class="num">${st.days}</td>${P() ? `<td class="num">${st.lastP ? st.lastP.correct + ' / ' + st.gP : '– / ' + st.gP}</td>` : ''}<td class="num app">${st.lastA ? (st.lastA.solo ? '◇ ' : '') + st.lastA.correct + ' / ' + st.gA : '–'}</td><td class="num">${st.home7}</td><td>${hints(s, st, true)}</td></tr>`).join('');
-  return `<div class="grid2" style="margin-bottom:24px"><div class="panel"><h3>Kinder pro Satz</h3>${bars}</div><div class="panel"><h3>So liest du die Tabelle</h3><p class="small">„Tage“ zählt seit Beginn des aktuellen Satzes bzw. der Stufe. ${P() ? 'Papier und App stehen getrennt, jeweils letzter Wert / Ziel. Für das Kriterium zählen nur Papier und App-Sprints im Unterrichtsfenster.' : 'App: letzter Unterrichtssprint / Ziel. Für das Kriterium zählen nur App-Sprints im Unterrichtsfenster.'}${students.some(x => x.solo_per_day) ? ' Bei Kindern mit Wertungssprints (◇) zählen auch diese, aber nicht als Kontrolle.' : ''} „Geübt 7 T.“ = freiwillige App-Sprints außerhalb des Unterrichts in den letzten 7 Tagen.</p><button data-act="csv">Klasse als CSV exportieren</button></div></div>
+  return classDeviation() + `<div class="grid2" style="margin-bottom:24px"><div class="panel"><h3>Kinder pro Satz</h3>${bars}</div><div class="panel"><h3>So liest du die Tabelle</h3><p class="small">„Tage“ zählt seit Beginn des aktuellen Satzes bzw. der Stufe. ${P() ? 'Papier und App stehen getrennt, jeweils letzter Wert / Ziel. Für das Kriterium zählen nur Papier und App-Sprints im Unterrichtsfenster.' : 'App: letzter Unterrichtssprint / Ziel. Für das Kriterium zählen nur App-Sprints im Unterrichtsfenster.'}${students.some(x => x.solo_per_day) ? ' Bei Kindern mit Wertungssprints (◇) zählen auch diese, aber nicht als Kontrolle.' : ''} „Geübt 7 T.“ = freiwillige App-Sprints außerhalb des Unterrichts in den letzten 7 Tagen.</p><button data-act="csv">Klasse als CSV exportieren</button></div></div>
   <div class="scroll"><table><thead><tr><th>Kürzel</th><th>Gr.</th><th>Satz · Stufe</th><th class="num">Tage</th>${P() ? '<th class="num">Papier</th>' : ''}<th class="num">App (Unterricht)</th><th class="num">Geübt 7 T.</th><th>Hinweise</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function viewSchueler() {

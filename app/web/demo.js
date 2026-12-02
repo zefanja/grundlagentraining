@@ -60,7 +60,7 @@
   function simulateStudent(r, cfg, days, code) {
     const t = S.today();
     const wr = Math.round(clamp(normal(r, 88, 20), 45, 140)), tr = Math.round(clamp(normal(r, 125, 30), 60, 210));
-    const gP = Math.round(wr / 2.5), gA = Math.max(10, Math.round(tr / 4));
+    const gP = Math.round(wr / 2.5), gAof = sid => S.goalApp({ tap_rate: tr }, sid);   // App-Ziel wie in der App (Tipptempo ÷ 3, Faktor pro Satz)
     let speed = clamp(normal(r, 1, 0.3), 0.4, 1.7);
     if (r() < 0.13) speed *= 0.08;                      // einige Kinder kommen kaum voran (Stillstand)
     const homer = r() < 0.35;                            // übt freiwillig zu Hause
@@ -89,7 +89,7 @@
       // App-Unterrichtssprint: mit Papier Mo, Mi, Do; ohne Papier an jedem Schultag
       let ca = null, ea = null;
       if ((!cfg.paper || [1, 3, 4].includes(wday(d))) && r() < 0.95) {
-        ca = Math.round(gA * clamp((stage === 1 ? skill * 0.8 : skill) + normal(r, 0, 0.08), 0.2, 1.35));
+        ca = Math.round(gAof(set) * clamp((stage === 1 ? skill * 0.8 : skill) + normal(r, 0, 0.08), 0.2, 1.35));
         ea = Math.max(0, Math.round(normal(r, stage === 1 ? 3 - accN : 2 * (1.05 - skill), 1)));
         const sp = { d, s: set, c: ca, e: ea, k: 'T', m: 'app', ic: true, t: 20 + (di % 5) };
         if (S.dnum(t) - S.dnum(d) <= 24) sp.a = attemptsFor(r, set, ca, ea, 60000);
@@ -97,7 +97,7 @@
       }
       // freiwillig zu Hause (zählt nicht)
       if (homer && r() < 0.45) {
-        const ch = Math.round(gA * clamp(skill + normal(r, 0, 0.1), 0.2, 1.35)), eh = Math.max(0, Math.round(normal(r, 1.5, 1)));
+        const ch = Math.round(gAof(set) * clamp(skill + normal(r, 0, 0.1), 0.2, 1.35)), eh = Math.max(0, Math.round(normal(r, 1.5, 1)));
         const sp = { d, s: set, c: ch, e: eh, k: 'T', m: 'app', ic: false, t: 600 + Math.round(r() * 240) };
         if (S.dnum(t) - S.dnum(d) <= 24 && r() < 0.5) sp.a = attemptsFor(r, set, ch, eh, 60000);
         sprints.push(sp);
@@ -108,7 +108,7 @@
       if (stage === 1 && (['papier', 'app'].some(m => l2(m).length === 2 && l2(m).every(x => x.e === 0)) || accN > 6)) {
         stage = 2; accN = 0; reset(S.addDays(d, 1));
       } else if (stage === 2) {
-        const met = m => { const g = m === 'app' ? gA : gP, l = l2(m); return l.length === 2 && l.every(x => x.c >= g && x.e <= 2); };
+        const met = m => { const g = m === 'app' ? gAof(set) : gP, l = l2(m); return l.length === 2 && l.every(x => x.c >= g && x.e <= 2); };
         if ((met('papier') || met('app')) && set !== lastId) {
           done.push({ set, d, checks: [] });
           set = S.nextSet(set); stage = 1; accN = 0; skill = clamp(normal(r, 0.7, 0.07), 0.5, 0.85); reset(S.addDays(d, 1));
