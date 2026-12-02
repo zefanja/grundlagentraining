@@ -54,7 +54,7 @@ ok(S.keyLabel('T1|4') === 'durch 4' && S.keyLabel('D4|m-cm') === 'm → cm' && S
 // App-Icon und Manifest (Sattelfest)
 { const man = JSON.parse(fs.readFileSync(P + 'web/manifest.webmanifest', 'utf8'));
   const files = man.icons.map(i => i.src).concat(['icon-180.png']);
-  ok(man.name === 'Sattelfest' && man.start_url === 'schueler.html' && files.every(f => fs.existsSync(P + 'web/' + f)) && man.icons.some(i => i.purpose === 'maskable'), 'Manifest: Name, Start, alle Icons vorhanden');
+  ok(man.name === 'Sattelfest' && man.start_url === './' && files.every(f => fs.existsSync(P + 'web/' + f)) && man.icons.some(i => i.purpose === 'maskable'), 'Manifest: Name, Start, alle Icons vorhanden');
   ok(['index', 'schueler', 'lehrer'].every(f => { const h = fs.readFileSync(P + 'web/' + f + '.html', 'utf8'); return h.includes('rel="manifest"') && h.includes('href="icon.svg"') && h.includes('icon-180.png') && /<title>Sattelfest/.test(h); }), 'Alle Seiten: Titel Sattelfest, Icon und Manifest verlinkt'); }
 
 // ---- Schüler-App ----
