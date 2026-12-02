@@ -123,9 +123,11 @@ trend.querySelector('.hit').dispatchEvent(new w.MouseEvent('pointermove', { bubb
 ok(d.querySelector('#tip').style.display === 'block' && /Woche ab/.test(d.querySelector('#tip').textContent) && /Papier/.test(d.querySelector('#tip').textContent), 'Tooltip: ' + d.querySelector('#tip').textContent);
 // Fakten und Klasse funktionieren mit Demodaten
 w.location.hash = 'klasse'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(100);
-ok(d.querySelectorAll('main table tbody tr').length === 22 && /Papier/.test(d.querySelector('main thead').textContent), 'Ansicht Klasse (6b) mit Papier-Spalte');
+const klTable = () => [...d.querySelectorAll('main table')].filter(t => !t.closest('#devpanel')).pop();   // Klassentabelle (nicht die Tabellenansicht der Abweichung)
+ok(klTable().querySelectorAll('tbody tr').length === 22 && /Papier/.test(klTable().querySelector('thead').textContent), 'Ansicht Klasse (6b) mit Papier-Spalte');
+ok(d.querySelectorAll('#devpanel .dv').length > 0 && d.querySelectorAll('#devpanel .dv').length <= 22, 'Abweichung vom Ziel mit Demodaten (' + d.querySelectorAll('#devpanel .dv').length + ' Kinder)');
 sel.value = sel.options[1].value; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(300);
-ok(d.querySelectorAll('main table tbody tr').length === 24 && !/Papier/.test(d.querySelector('main table').textContent) && /Stillstand|Kriterium/.test(d.querySelector('main').textContent), 'Ansicht Klasse (5a) ohne Papier-Spalte');
+ok(klTable().querySelectorAll('tbody tr').length === 24 && !/Papier/.test(klTable().textContent) && /Stillstand|Kriterium/.test(d.querySelector('main').textContent), 'Ansicht Klasse (5a) ohne Papier-Spalte');
 w.location.hash = 'schueler'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(150);
 ok(!/Papier|Eingangs- und Halbjahrestest/.test(d.querySelector('main').textContent.replace(/Papierwert/g, '')), 'Ansicht Schüler (5a) ohne Papier und Papiertests');
 w.location.hash = 'erfassen'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(100);
