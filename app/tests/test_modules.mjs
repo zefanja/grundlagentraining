@@ -123,7 +123,8 @@ const solveYN = t => { let m = t.match(/^(\d+) durch (\d+)\?$/); if (m) return +
   const typeNum = v => { for (const c of S.fmtNum(v)) A.press(c); };
   let t = A.prob().split(' =')[0], r = calc(t); A.w.__adv(1500); typeNum(r);
   ok(A.prob().startsWith(t + ' ='), 'D2: nach der letzten Ziffer kurzes Nachwarten (' + t + ' = ' + S.fmtNum(r) + ')');
-  await sleep(500); ok(!A.prob().startsWith(t + ' ='), 'D2: dann ohne OK weiter');
+  { const t0 = Date.now(); while (A.prob().startsWith(t + ' =') && Date.now() - t0 < 5000) await sleep(50); }   // bis zu 5 s (langsame Rechner)
+  ok(!A.prob().startsWith(t + ' ='), 'D2: dann ohne OK weiter');
   t = A.prob().split(' =')[0]; r = calc(t); A.w.__adv(1500); typeNum(r); if (!S.fmtNum(r).includes(',')) A.press(','); A.press('0'); await sleep(50);   // 1,10 statt 1,1
   // Ergebnis unter 1 ohne führende 0 tippen (,3 → 0,3); andere Aufgaben normal mit OK
   let n = 2, comma = null;

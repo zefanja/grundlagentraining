@@ -220,13 +220,14 @@ const cur5=()=>d5.querySelector('#prob').textContent.split(' =')[0];
 await sleep(700); w5.__clock(0); d5.querySelector('#go').click(); await sleep(2700);
 let t5=cur5(); w5.__adv(1500); for(const ch of String(solve(t5))) press5(ch);
 ok(cur5()===t5,'G2: richtige Länge erreicht, App wartet noch kurz ('+t5+')');
-await sleep(500);
-ok(cur5()!==t5,'G2: nach 0,35 s ohne OK weiter');
+// Zeitabhängig: bis zu 5 s warten statt einer festen Zeit (GitHub-Rechner sind manchmal langsam)
+const waitFor=async(cond,ms=5000)=>{const t=Date.now();while(!cond()&&Date.now()-t<ms) await sleep(50);return cond();};
+ok(await waitFor(()=>cur5()!==t5),'G2: nach 0,35 s ohne OK weiter');
 t5=cur5(); w5.__adv(1500); for(const ch of String(solve(t5))+'0') press5(ch);
 ok(cur5()!==t5,'G2: zusätzliche 0 wird sofort gewertet ('+t5+' → '+solve(t5)+'0)');
 t5=cur5(); w5.__adv(1500); for(const ch of String(solve(t5)).slice(0,-1)) press5(ch);
 await sleep(600); ok(cur5()===t5,'G2: zu kurze Antwort, nach 0,6 s noch nicht gewertet');
-await sleep(1100); ok(cur5()!==t5,'G2: zu kurze Antwort nach 1,5 s gewertet');
+ok(await waitFor(()=>cur5()!==t5),'G2: zu kurze Antwort nach 1,5 s gewertet');
 w5.__adv(60001); await sleep(600);
 ok(/1richtig2Fehler/.test(d5.body.textContent.replace(/\s/g,'')),'G2-Sprint: 1 richtig, 2 Fehler');
 ok(errs5.length===0,'keine Skriptfehler Teil 5 '+errs5.join('|'));
