@@ -118,4 +118,20 @@ click('[data-act=csv]'); await sleep(300);
 { const b=w.__blobs[w.__blobs.length-1]; const csv=b?await new Promise(r=>{const fr=new w.FileReader();fr.onload=()=>r(fr.result);fr.readAsText(b);}):'';
   const lines=csv.replace(/^\uFEFF/,'').split('\n').filter(Boolean), want=T.sprints.filter(r=>['s1','s2'].includes(r.student_id)).length;
   ok(lines.length-1===want&&lines.filter(l=>l.includes(';ueben;')).length===1500,'CSV-Export: '+(lines.length-1)+' von '+want+' Einträgen, davon 1500 Üben (mehrere Seiten)'); }
+// Neu laden: zuletzt gewählte Klasse und zuletzt angesehenes Kind bleiben
+T.classes.push({id:'c9',name:'7a',join_code:'X',created_at:'2',paper:false});
+T.students.push({id:'s9',class_id:'c9',code:'91',grp:'B',write_rate:0,tap_rate:90,goal_paper:0,goal_app:0,set_id:'A1',stage:1,since:today,done:[],diag:[],has_pin:false});
+await go('klasse'); await sleep(50);
+{ const sel=d.querySelector('#f-cls'); sel.innerHTML+='<option value="c9">7a</option>'; sel.value='c9'; sel.dispatchEvent(new w.Event('change',{bubbles:true})); }
+await sleep(200); await go('schueler'); await sleep(150);
+const saved=w.localStorage.getItem('sattelfest-lehrer');
+ok(saved&&JSON.parse(saved).cls==='c9','gewählte Klasse gespeichert: '+saved);
+const dom2=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/lehrer.html#schueler',pretendToBeVisual:true,beforeParse(w2){
+ w2.localStorage.setItem('sattelfest-lehrer',saved);
+ w2.__fake={auth:{getSession:async()=>({data:{session:{user:{id:'t'}}}}),signOut:async()=>{}},from:t=>new B(t),rpc:(fn,a)=>Promise.resolve({data:rpcs[fn](a),error:null})};
+ w2.ResizeObserver=class{constructor(cb){this.cb=cb}observe(){}disconnect(){}};
+}});
+await sleep(600);
+{ const d2=dom2.window.document; ok(d2.querySelector('#f-cls').value==='c9'&&d2.querySelector('#f-stu')&&d2.querySelector('#f-stu').value==='s9','nach dem Neuladen: Klasse 7a statt der ersten Klasse');
+  ok(JSON.parse(dom2.window.localStorage.getItem('sattelfest-lehrer')).stu==='s9','angesehenes Kind gespeichert'); }
 process.exit();
