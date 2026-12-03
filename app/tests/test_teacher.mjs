@@ -94,10 +94,24 @@ await go('verwalten'); await sleep(150);
   ok(keys.length===2&&/^[A-Za-z0-9_-]{87}$/.test(keys[0])&&/^[A-Za-z0-9_-]{43}$/.test(keys[1]),'Schlüsselpaar im Browser erzeugt (öffentlich 87, privat 43 Zeichen)');
   click('[data-act=rem-secret]'); await sleep(100);
   ok([...d.querySelectorAll('#remkeys input')].some(i=>i.value==='abc123geheim'),'Geheimwort für den Absender angezeigt'); }
+// „Für alle“-Zeile: Wertungssprints für die ganze Klasse auf einmal
+{ const sel=()=>d.querySelector('#stutab .allrow [data-all=solo_per_day]');
+  ok(sel()&&/Für alle/.test(d.querySelector('#stutab .allrow').textContent),'Verwalten: Zeile „Für alle“ in der Kindertabelle');
+  sel().value='2'; sel().dispatchEvent(new w.Event('change',{bubbles:true})); await sleep(50);
+  ok(/Für alle 2 Kinder der Klasse setzen: Wertungssprints 2 pro Tag/.test(d.querySelector('#modal p').textContent),'Rückfrage vor dem Ändern');
+  d.querySelector('#modal .ok').click(); await sleep(150);
+  ok(T.students.filter(x=>x.class_id==='c1').every(x=>x.solo_per_day===2)&&[...d.querySelectorAll('#stutab tr[data-sid] [data-f=solo_per_day]')].every(x=>x.value==='2')&&sel().value==='','Wertungssprints für alle auf 2/Tag gespeichert und angezeigt');
+  const g=d.querySelector('#stutab .allrow [data-all=grp]'); g.value='C'; g.dispatchEvent(new w.Event('change',{bubbles:true})); await sleep(50);
+  d.querySelector('#modal .no, #modal button:not(.ok)').click(); await sleep(100);
+  ok(!T.students.some(x=>x.grp==='C')&&d.querySelector('#stutab .allrow [data-all=grp]').value==='','Abbrechen: nichts geändert');
+  const keep=T.students.map(x=>({set_id:x.set_id,stage:x.stage,since:x.since,solo_per_day:0}));   // vorher: Wertungssprints aus
+  const st=d.querySelector('#stutab .allrow [data-all=set_id]'); st.value='A3'; st.dispatchEvent(new w.Event('change',{bubbles:true})); await sleep(50); d.querySelector('#modal .ok').click(); await sleep(150);
+  ok(T.students.filter(x=>x.class_id==='c1').every(x=>x.set_id==='A3'&&x.stage===1),'Satz für alle: A3, Stufe Akquisition');
+  T.students.forEach((x,i)=>Object.assign(x,keep[i])); await go('klasse'); await go('verwalten'); await sleep(100); }
 
 ok(!d.querySelector('main').textContent.includes('K7M3QX'),'kein Klassencode mehr in der Oberfläche');
 d.querySelector('#n-stu').value='03\n04\n01';click('[data-act=addstu]');await sleep(100);
-ok(d.querySelectorAll('#stutab tbody tr').length===4,'students added (dupe skipped)');
+ok(d.querySelectorAll('#stutab tbody tr[data-sid]').length===4,'students added (dupe skipped)');
 click('[data-act=pins-missing]');await sleep(150);
 ok(calls.filter(c=>c.startsWith('pin:')).length===3,'3 pins created');
 ok(d.querySelectorAll('#stutab .pinv').length===3&&[...d.querySelectorAll('#stutab .pinv')].every(e=>/^\d{4} \d{4}$/.test(e.textContent)),'3 neue PINs sichtbar, gruppiert');
