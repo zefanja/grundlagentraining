@@ -38,6 +38,9 @@ press('0'); ok(pinEl().value==='0','führende Null wird angenommen'); press('del
 for(const k of '1234567') press(k); await sleep(100);
 ok(pinEl().value==='1234567'&&/7 von 8/.test(d.querySelector('#pinst').textContent),'Zifferntastatur schreibt ins Feld: '+pinEl().value);
 press('ok'); await sleep(100); ok(pinEl().value==='1234567'&&/8 Ziffern/.test(d.querySelector('#pinst').textContent),'7 Ziffern: kein Login-Versuch');
+pinEl().dispatchEvent(new w.FocusEvent('focus')); ok(d.querySelector('#app').classList.contains('native-kbd'),'Feld angetippt (Gerätetastatur): App-Tastatur ausgeblendet ('+w.getComputedStyle(d.querySelector('.pad')).display+')');
+pinEl().dispatchEvent(new w.FocusEvent('blur')); ok(!d.querySelector('#app').classList.contains('native-kbd')&&w.getComputedStyle(d.querySelector('.pad')).display!=='none','Feld verlassen: App-Tastatur wieder da');
+pinEl().dispatchEvent(new w.FocusEvent('focus'));   // bleibt beim Anmelden „fokussiert“: die Sprint-Tastatur muss trotzdem erscheinen
 d.querySelector('#eye').click(); ok(pinEl().type==='text'&&d.querySelector('#eye').textContent==='verbergen','PIN zeigen/verbergen'); d.querySelector('#eye').click();
 for(let i=0;i<7;i++) press('del');
 // Einfügen mit Leerzeichen, ohne vorher ins Feld zu klicken (Einfügen auf der Seite)
@@ -50,6 +53,7 @@ ok(d.body.textContent.includes('Diese PIN gibt es nicht')&&pinEl().value==='','L
 // Passwortmanager füllt das Feld aus
 pinEl().value=PIN; pinEl().dispatchEvent(new w.Event('input',{bubbles:true})); await sleep(500);
 ok(d.body.textContent.includes('Hallo 07'),'Passwortmanager füllt die PIN aus: angemeldet');
+ok(!d.querySelector('#app').classList.contains('native-kbd'),'nach der Anmeldung: App-Tastatur nicht mehr ausgeblendet');
 ok(d.body.textContent.includes('Tipptest'),'tipptest prompt shown');
 // Erste Anmeldung: Tipptest ist Pflicht, mit Erklärung; Sprint erst danach
 ok(/Zuerst: der Tipptest/.test(d.body.textContent)&&/persönliches Ziel/.test(d.body.textContent)&&!d.querySelector('#go'),'erste Anmeldung: Erklärung, Tipptest vor dem ersten Sprint');
