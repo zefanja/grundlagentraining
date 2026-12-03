@@ -169,7 +169,8 @@ tr.cur td{background:var(--soft)}
   <a href="#schueler" data-v="schueler">Schüler</a>
   <a href="#fakten" data-v="fakten">Fakten</a>
   <a href="#auswertung" data-v="auswertung">Auswertung</a>
-  <a href="#verwalten" data-v="verwalten">Verwalten</a>
+  <a href="#verwalten" data-v="verwalten">Klasse verwalten</a>
+  <a href="#einstellungen" data-v="einstellungen">Einstellungen</a>
   <span id="status"></span>
 </div></nav>
 <main id="main"><div class="empty">Lädt…</div></main>
@@ -398,7 +399,7 @@ function renderHeader() {
 }
 
 /* ---------- Ansichten ---------- */
-function emptyState() { return `<div class="empty"><h2>Noch keine Klasse</h2><p class="muted">Lege unter „Verwalten“ eine Klasse mit Kürzeln an.</p><a href="#verwalten"><button class="pri">Klasse anlegen</button></a></div>`; }
+function emptyState() { return `<div class="empty"><h2>Noch keine Klasse</h2><p class="muted">Lege unter „Einstellungen“ eine Klasse an und trage dann unter „Klasse verwalten“ die Kürzel ein.</p><a href="#einstellungen"><button class="pri">Klasse anlegen</button></a></div>`; }
 function spark(s) {
   const rows = rowsOf(s.id).filter(r => r.mode === 'sprint' && r.medium === 'papier').slice(-10); if (!rows.length) return '<span class="muted small">–</span>';
   const g = S.goalPaper(s), W = 96, H = 26, mx = Math.max(g, ...rows.map(r => r.correct)) * 1.1;
@@ -573,30 +574,42 @@ async function loadFakten() {
 }
 // Tägliche Erinnerung (Web-Push): Einstellungen der Klasse und einmalige Einrichtung für die Schule
 function reminderPanel(c) {
-  const ready = !!C.vapidPublicKey;
-  return `<div class="panel" style="margin:0 0 20px" id="rempanel"><h3>Tägliche Erinnerung</h3>
-    <p class="muted small">Kinder, die Sattelfest auf ihrem eigenen Gerät zum Home-Bildschirm hinzugefügt und Benachrichtigungen erlaubt haben, bekommen einmal am Tag eine Erinnerung, wenn sie an dem Tag noch nichts geübt haben. Beim ersten Öffnen der installierten App fragt sie danach. Auf geteilten Geräten (Klassensatz) gibt es keine Erinnerungen.</p>
+  return `<div class="panel" id="rempanel"><h3>Tägliche Erinnerung</h3>
+    <p class="muted small">Kinder, die Sattelfest auf ihrem eigenen Gerät zum Home-Bildschirm hinzugefügt und Benachrichtigungen erlaubt haben, bekommen einmal am Tag eine Erinnerung, wenn sie an dem Tag noch nichts geübt haben. Auf geteilten Geräten gibt es keine Erinnerungen.</p>
     <div class="bar"><label class="small"><input type="checkbox" data-act="rem-on" data-cid="${esc(c.id)}"${c.reminders !== false ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Erinnerung an</label>
       <label class="small">Uhrzeit <input type="time" data-act="rem-time" data-cid="${esc(c.id)}" value="${esc(String(c.reminder_time || '16:30').slice(0, 5))}" min="06:00" max="21:00" aria-label="Uhrzeit der Erinnerung"></label>
       <label class="small"><input type="checkbox" data-act="rem-weekend" data-cid="${esc(c.id)}"${c.reminder_weekend ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> auch am Wochenende</label></div>
-    <p class="small" id="remcount">${ready ? '' : '<span class="chip">Noch nicht eingerichtet</span> '}</p>
-    <details class="tbl"${ready ? '' : ' open'}><summary>Einrichtung (einmalig für die Schule)</summary>
-      <ol class="small" style="padding-left:18px">
-        <li>Schlüsselpaar erzeugen (nur in diesem Browser, wird nirgends gespeichert): <button class="sm" data-act="rem-keys">Schlüsselpaar erzeugen</button></li>
-        <li>Geheimwort für den Absender: <button class="sm" data-act="rem-secret">anzeigen</button></li>
-        <li>Auf GitHub im Repository unter <b>Settings → Secrets and variables → Actions</b> drei Secrets anlegen: <code>VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code>, <code>REMINDER_SECRET</code>. <code>SUPABASE_URL</code> und <code>SUPABASE_ANON_KEY</code> sind schon da.</li>
-        <li>Die Seite neu veröffentlichen (unter <b>Actions → CI → Run workflow</b> oder mit dem nächsten Merge). Danach steht der öffentliche Schlüssel in der App, und der Ablauf <b>Erinnerungen</b> verschickt alle 30 Minuten die fälligen Nachrichten.</li>
-      </ol>
-      <div id="remkeys"></div>
-      <p class="muted small">Schlüssel in dieser App: ${ready ? '<b>vorhanden</b>' : '<b>fehlt</b> (Schritt 3 und 4)'}. Den privaten Schlüssel nur bei GitHub eintragen, nirgends sonst. Ein neues Schlüsselpaar macht alle bisherigen Anmeldungen ungültig; die Kinder werden dann beim nächsten Öffnen neu angemeldet.</p>
-    </details></div>`;
+    <p class="small" id="remcount">${C.vapidPublicKey ? '' : '<span class="chip">Noch nicht eingerichtet</span> Einrichtung unter <a href="#einstellungen">Einstellungen</a>. '}</p></div>`;
+}
+// Einstellungen: Einrichtung der Erinnerungen (einmal für die Schule) und Voreinstellung für alle Klassen
+function reminderSetup() {
+  const ready = !!C.vapidPublicKey, c0 = cls() || classes[0];
+  return `<h2 style="margin-top:28px">Tägliche Erinnerung</h2>
+  <div class="panel" id="remsetup">
+    <h3>Für alle Klassen</h3>
+    <p class="muted small">Standard für neue Klassen: an, 16:30, an Schultagen. Hier setzt du die Erinnerung für alle deine Klassen auf einmal; einzelne Klassen kannst du danach unter „Klasse verwalten“ abweichend einstellen.</p>
+    ${classes.length ? `<div class="bar"><label class="small"><input type="checkbox" id="ra-on"${!c0 || c0.reminders !== false ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Erinnerung an</label>
+      <label class="small">Uhrzeit <input type="time" id="ra-time" value="${esc(String((c0 && c0.reminder_time) || '16:30').slice(0, 5))}" min="06:00" max="21:00" aria-label="Uhrzeit für alle Klassen"></label>
+      <label class="small"><input type="checkbox" id="ra-weekend"${c0 && c0.reminder_weekend ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> auch am Wochenende</label>
+      <button class="pri" data-act="rem-all">Für ${classes.length === 1 ? 'deine Klasse' : 'alle ' + classes.length + ' Klassen'} übernehmen</button></div>` : '<p class="muted small">Erst eine Klasse anlegen.</p>'}
+    <h3 style="margin-top:18px">Einrichtung (einmalig für die Schule)</h3>
+    <p class="small">${ready ? '<span class="chip ok">Eingerichtet</span> Der öffentliche Schlüssel ist in der App.' : '<span class="chip">Noch nicht eingerichtet</span>'}</p>
+    <ol class="small" style="padding-left:18px">
+      <li>Schlüsselpaar erzeugen (nur in diesem Browser, wird nirgends gespeichert): <button class="sm" data-act="rem-keys">Schlüsselpaar erzeugen</button></li>
+      <li>Geheimwort für den Absender: <button class="sm" data-act="rem-secret"${classes.length ? '' : ' disabled'}>anzeigen</button></li>
+      <li>Auf GitHub im Repository unter <b>Settings → Secrets and variables → Actions</b> drei Secrets anlegen: <code>VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code>, <code>REMINDER_SECRET</code>. <code>SUPABASE_URL</code> und <code>SUPABASE_ANON_KEY</code> sind schon da.</li>
+      <li>Die Seite neu veröffentlichen (<b>Actions → CI → Run workflow</b> oder mit dem nächsten Merge). Danach verschickt der Ablauf <b>Erinnerungen</b> alle 30 Minuten die fälligen Nachrichten.</li>
+    </ol>
+    <div id="remkeys"></div>
+    <p class="muted small">Den privaten Schlüssel nur bei GitHub eintragen, nirgends sonst. Ein neues Schlüsselpaar macht alle bisherigen Anmeldungen ungültig; die Kinder werden dann beim nächsten Öffnen neu angemeldet.</p>
+  </div>`;
 }
 async function loadReminderInfo(c) {
   try {
     const r = await q(sb.rpc('teacher_reminder_info', { p_class: c.id }), 'Erinnerung');
     reminderSecret = r && r.secret;
     const el = $('#remcount'); if (!el || cls() !== c) return;
-    el.innerHTML += `${r.students} von ${students.length} Kindern haben ein Gerät für Erinnerungen angemeldet.`;
+    if (r && typeof r.students === 'number') el.innerHTML += `${r.students} von ${students.length} Kindern haben ein Gerät für Erinnerungen angemeldet.`;
   } catch (e) {}
 }
 let reminderSecret = null;
@@ -607,34 +620,50 @@ async function makeVapidKeys() {
   return { pub: b64u(raw), priv: jwk.d };
 }
 const keyBox = (label, v) => `<label class="small" style="display:block;margin-top:8px">${esc(label)}<input type="text" readonly value="${esc(v)}" style="width:100%;font-family:ui-monospace,monospace;font-size:12px" onclick="this.select()"></label>`;
+// Klasse verwalten: nur Einstellungen und Kinder der gewählten Klasse (Allgemeines unter „Einstellungen“)
 function viewVerwalten() {
   const c = cls();
-  const clsRows = classes.map(k => `<tr><td><input type="text" data-act="rencls" data-cid="${esc(k.id)}" value="${esc(k.name)}" aria-label="Klassenname"></td><td><label class="small" style="white-space:nowrap"><input type="checkbox" data-act="paper" data-cid="${esc(k.id)}"${k.paper ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Papier</label></td><td><button class="sm warn" data-act="delcls" data-cid="${esc(k.id)}">Löschen</button></td></tr>`).join('');
+  if (!c) return emptyState();
   const setOpts = v => S.IDS.map(id => `<option${id === v ? ' selected' : ''}>${id}</option>`).join('');
   // Erste Zeile: für alle Kinder der Klasse auf einmal setzen (Auswahl „–“ = nichts ändern)
   const none = '<option value="">–</option>';
   const allRow = students.length > 1 ? `<tr class="allrow" title="Gilt für alle ${students.length} Kinder dieser Klasse"><td><b>Für alle</b></td><td><select data-all="grp" aria-label="Gruppe für alle">${none}${['A', 'B', 'C'].map(g => `<option>${g}</option>`).join('')}</select></td>${P() ? '<td></td>' : ''}<td></td>${P() ? '<td class="num"><input type="number" min="0" data-all="goal_paper" placeholder="alle" aria-label="Ziel Papier für alle (0 = automatisch)"></td>' : ''}<td class="num"><input type="number" min="0" data-all="goal_app" placeholder="alle" aria-label="Ziel App für alle (0 = automatisch)"></td><td><select data-all="set_id" aria-label="Satz für alle">${none}${S.IDS.map(id => `<option>${id}</option>`).join('')}</select></td><td><select data-all="stage" aria-label="Stufe für alle">${none}<option value="1">Akq.</option><option value="2">Fl.</option></select></td><td><select data-all="solo_per_day" aria-label="Wertungssprints für alle">${none}${[0, 1, 2].map(n => `<option value="${n}">${n ? n + '/Tag' : 'aus'}</option>`).join('')}</select></td><td></td><td></td></tr>` : '';
   const stu = allRow + students.map(s => `<tr data-sid="${esc(s.id)}"><td><input type="text" data-f="code" value="${esc(s.code)}" style="width:6em" aria-label="Kürzel"></td><td><select data-f="grp" aria-label="Gruppe">${['A', 'B', 'C'].map(g => `<option${g === s.grp ? ' selected' : ''}>${g}</option>`).join('')}</select></td>${P() ? `<td class="num"><input type="number" data-f="write_rate" value="${s.write_rate || ''}" aria-label="Schreibtempo"></td>` : ''}<td class="num"><input type="number" data-f="tap_rate" value="${s.tap_rate || ''}" aria-label="Tipptempo"></td>${P() ? `<td class="num"><input type="number" data-f="goal_paper" value="${s.goal_paper || ''}" placeholder="${S.goalPaper(s)}" aria-label="Ziel Papier"></td>` : ''}<td class="num"><input type="number" data-f="goal_app" value="${s.goal_app || ''}" placeholder="${S.goalBase(s)}" aria-label="Ziel App"></td><td><select data-f="set_id" aria-label="Satz">${setOpts(s.set_id)}</select></td><td><select data-f="stage" aria-label="Stufe"><option value="1"${s.stage === 1 ? ' selected' : ''}>Akq.</option><option value="2"${s.stage === 2 ? ' selected' : ''}>Fl.</option></select></td><td><select data-f="solo_per_day" aria-label="Wertungssprints pro Tag">${[0, 1, 2].map(n => `<option value="${n}"${(s.solo_per_day || 0) === n ? ' selected' : ''}>${n ? n + '/Tag' : 'aus'}</option>`).join('')}</select></td><td>${pins[s.id] ? `<span class="pinv">${esc(fmtPin(pins[s.id]))}</span>` : s.has_pin ? '<span class="muted small">gesetzt</span>' : '<span class="chip bad">keine</span>'} <button class="sm" data-act="pin">neu</button></td><td><button class="sm warn" data-act="delstu" aria-label="Kind entfernen">✕</button></td></tr>`).join('');
-  return `<div class="grid2">
-  <div><h2>Klassen</h2>${clsRows ? `<table><thead><tr><th>Name</th><th title="Papier-Sprints, Papierziele und Papiertests anzeigen">Papier-Sprints</th><th></th></tr></thead><tbody>${clsRows}</tbody></table>` : '<p class="muted">Noch keine Klasse.</p>'}
-    <div class="bar" style="margin-top:12px"><input type="text" id="n-cls" placeholder="z. B. 6b" aria-label="Neue Klasse"><button class="pri" data-act="addcls">Klasse anlegen</button></div></div>
-  <div><h2>Datenschutz</h2><p class="note">Nur Kürzel oder Nummern eintragen, keine Namen. Die Zuordnung Kürzel → Name bleibt im Notenbuch. Beim Import einer Klassenliste werden die Namen nur in diesem Browser gelesen; gespeichert werden zufällige Kürzel. PINs werden nur verschlüsselt gespeichert und sind nach dem Neuladen nicht mehr sichtbar: Zugangskarten deshalb direkt nach dem Erzeugen drucken.</p>
-    <div class="bar"><button data-act="csv">Klasse als CSV</button></div>
-    <h2 style="margin-top:24px">Demo zum Vorführen</h2><p class="note">Lädt zwei erfundene Klassen mit 8 Wochen Verlauf: Demo 5a (Plus/Minus, nur App) und Demo 6b (Einmaleins, App und Papier eingeschaltet). Enthalten sind Sprints, Satzwechsel, Kontrollen, Eingangstests und Faktenanalyse. Ideal, um die App in der Fachschaft zu zeigen. Demo-Klassen sind markiert und lassen sich vollständig wieder entfernen.</p>
-    <div class="bar"><button class="pri" data-act="demo-load">Demodaten laden (2 Klassen)</button>${classes.some(k => k.is_demo) ? '<button class="warn" data-act="demo-clear">Demodaten entfernen</button>' : ''}</div></div></div>
-  ${c ? `<h2 style="margin-top:32px">Kinder in ${esc(c.name)}</h2>
-  <div class="panel" style="margin:12px 0 20px"><h3>Automatische Freigabe (Stundenplan)</h3>
-    <p class="muted small">In diesen Zeiten zählen App-Sprints der Klasse automatisch als Unterrichtssprint, ohne dass du freigeben musst. Deutsche Zeit, nach Ende noch 3 Minuten Nachlauf.</p>
-    ${(c.schedule || []).length ? `<table style="width:auto"><tbody>${(c.schedule || []).map((e, i) => `<tr><td>${esc(DOW[e.dow] || '?')}</td><td class="num">${esc(e.start)}</td><td class="num">${esc(e.min)} min</td><td><button class="sm warn" data-act="delsched" data-i="${i}" aria-label="Zeit entfernen">✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="small">Noch keine festen Zeiten.</p>'}
-    <div class="bar" style="margin:10px 0 0"><select id="s-dow" aria-label="Wochentag">${[1, 2, 3, 4, 5].map(d => `<option value="${d}">${DOW[d]}</option>`).join('')}</select><input type="time" id="s-start" value="07:50" aria-label="Beginn"><input type="number" id="s-min" value="15" min="1" max="90" aria-label="Dauer in Minuten"><span class="small muted">min</span><button data-act="addsched">Zeit hinzufügen</button></div>
-  </div>
-  ${reminderPanel(c)}
+  return `<h2>Klasse ${esc(c.name)} verwalten</h2>
+  <p class="muted small">Alles für diese Klasse. Klassen anlegen, umbenennen und löschen, Demo und die Einrichtung der Erinnerungen findest du unter <a href="#einstellungen">Einstellungen</a>.</p>
+  <h3 style="margin-top:20px">Kinder</h3>
   <div class="bar"><button class="pri" data-act="pins-missing">PINs für alle ohne PIN erzeugen</button><button data-act="pins-all">Alle PINs neu erzeugen</button><button data-act="cards" ${Object.keys(pins).length ? '' : 'disabled'}>Zugangskarten drucken (${students.filter(s => pins[s.id]).length})</button></div>
   <div class="scroll"><table id="stutab"><thead><tr><th>Kürzel</th><th>Gr.</th>${P() ? '<th class="num">Schreib&shy;tempo</th>' : ''}<th class="num">Tipp&shy;tempo</th>${P() ? '<th class="num">Ziel Papier</th>' : ''}<th class="num">Ziel App</th><th>Satz</th><th>Stufe</th><th title="Zählende Sprints ohne Unterricht (Pilot)">Wertungs&shy;sprints</th><th>PIN</th><th></th></tr></thead><tbody>${stu}</tbody></table></div>
   <p class="muted small">${P() ? 'Schreib- und Tipptempo' : 'Tipptempo'} in Ziffern pro Minute. Das Tipptempo misst die App beim Tipptest selbst. Ziele leer lassen = automatisch.<br><b>Wertungssprints</b> (Pilot): Das Kind kann ohne Unterricht 1 oder 2 Sprints pro Tag machen, die zählen, mit mindestens 3 Stunden Abstand (auch zu einem Unterrichtssprint). Der Versuch ist mit dem Start verbraucht, auch bei Abbruch. Sie zählen für Stufe und Satz, aber nicht als Kontrolle.</p>
   <h3 style="margin-top:20px">Kinder hinzufügen</h3><p class="muted small">Ein Kürzel pro Zeile, z. B. 01, 02 … Danach PINs erzeugen und Karten drucken.</p>
   <textarea id="n-stu" aria-label="Kürzel, eins pro Zeile"></textarea><div class="bar" style="margin-top:8px"><button class="pri" data-act="addstu">Hinzufügen</button></div>
-  ${viewImport()}` : ''}`;
+  ${viewImport()}
+  <h2 style="margin-top:32px">Einstellungen dieser Klasse</h2>
+  <div class="grid2" style="margin-top:12px">
+    <div>
+      <div class="panel" style="margin-bottom:20px"><h3>Papier und Export</h3>
+        <label class="small"><input type="checkbox" data-act="paper" data-cid="${esc(c.id)}"${c.paper ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Papier-Sprints für diese Klasse (Papier erfassen, Papierziele, Papiertests)</label>
+        <div class="bar" style="margin-top:10px"><button data-act="csv">Klasse als CSV exportieren</button></div></div>
+  <div class="panel"><h3>Automatische Freigabe (Stundenplan)</h3>
+    <p class="muted small">In diesen Zeiten zählen App-Sprints der Klasse automatisch als Unterrichtssprint, ohne dass du freigeben musst. Deutsche Zeit, nach Ende noch 3 Minuten Nachlauf.</p>
+    ${(c.schedule || []).length ? `<table style="width:auto"><tbody>${(c.schedule || []).map((e, i) => `<tr><td>${esc(DOW[e.dow] || '?')}</td><td class="num">${esc(e.start)}</td><td class="num">${esc(e.min)} min</td><td><button class="sm warn" data-act="delsched" data-i="${i}" aria-label="Zeit entfernen">✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="small">Noch keine festen Zeiten.</p>'}
+    <div class="bar" style="margin:10px 0 0"><select id="s-dow" aria-label="Wochentag">${[1, 2, 3, 4, 5].map(d => `<option value="${d}">${DOW[d]}</option>`).join('')}</select><input type="time" id="s-start" value="07:50" aria-label="Beginn"><input type="number" id="s-min" value="15" min="1" max="90" aria-label="Dauer in Minuten"><span class="small muted">min</span><button data-act="addsched">Zeit hinzufügen</button></div>
+    </div>
+    </div>
+    <div>${reminderPanel(c)}</div>
+  </div>`;
+}
+
+// Einstellungen: was nicht zu einer einzelnen Klasse gehört
+function viewEinstellungen() {
+  const clsRows = classes.map(k => `<tr${k.id === ui.cls ? ' class="cur"' : ''}><td><input type="text" data-act="rencls" data-cid="${esc(k.id)}" value="${esc(k.name)}" aria-label="Klassenname"></td><td>${k.is_demo ? '<span class="chip info">Demo</span>' : ''}</td><td><button class="sm" data-act="gocls" data-cid="${esc(k.id)}">verwalten</button> <button class="sm warn" data-act="delcls" data-cid="${esc(k.id)}">Löschen</button></td></tr>`).join('');
+  return `<div class="grid2">
+  <div><h2>Klassen</h2>${clsRows ? `<table><thead><tr><th>Name</th><th></th><th></th></tr></thead><tbody>${clsRows}</tbody></table>` : '<p class="muted">Noch keine Klasse.</p>'}
+    <div class="bar" style="margin-top:12px"><input type="text" id="n-cls" placeholder="z. B. 6b" aria-label="Neue Klasse"><button class="pri" data-act="addcls">Klasse anlegen</button></div>
+    ${reminderSetup()}</div>
+  <div><h2>Datenschutz</h2><p class="note">Nur Kürzel oder Nummern eintragen, keine Namen. Die Zuordnung Kürzel → Name bleibt im Notenbuch. Beim Import einer Klassenliste werden die Namen nur in diesem Browser gelesen; gespeichert werden zufällige Kürzel. PINs werden nur verschlüsselt gespeichert und sind nach dem Neuladen nicht mehr sichtbar: Zugangskarten deshalb direkt nach dem Erzeugen drucken.</p>
+    <h2 style="margin-top:24px">Demo zum Vorführen</h2><p class="note">Lädt zwei erfundene Klassen mit 8 Wochen Verlauf: Demo 5a (Plus/Minus, nur App) und Demo 6b (Einmaleins, App und Papier eingeschaltet). Enthalten sind Sprints, Satzwechsel, Kontrollen, Eingangstests und Faktenanalyse. Ideal, um die App in der Fachschaft zu zeigen. Demo-Klassen sind markiert und lassen sich vollständig wieder entfernen.</p>
+    <div class="bar"><button class="pri" data-act="demo-load">Demodaten laden (2 Klassen)</button>${classes.some(k => k.is_demo) ? '<button class="warn" data-act="demo-clear">Demodaten entfernen</button>' : ''}</div></div></div>`;
 }
 function viewImport() {
   let h = `<div class="panel" id="import" style="margin-top:24px"><h3>Aus Klassenliste importieren (Excel .xlsx oder .csv)</h3>
@@ -737,7 +766,7 @@ function diagStats() {
   return { n: with2.length, la: first[0].label, lb: last[0].label, rows: ops.map(([k, l]) => ({ label: l, a: median(first.map(d => d[k]).filter(v => v != null)), b: median(last.map(d => d[k]).filter(v => v != null)) })).filter(r => r.a != null && r.b != null) };
 }
 function viewAuswertung() {
-  if (!students.length) return '<div class="empty">Noch keine Kinder in dieser Klasse. Unter „Verwalten“ kannst du Demodaten laden.</div>';
+  if (!students.length) return '<div class="empty">Noch keine Kinder in dieser Klasse. Unter „Einstellungen“ kannst du Demodaten laden.</div>';
   const cs = classStats(students, sprints, P()), dg = P() ? diagStats() : null, ML = P() ? 'Papier' : 'App';
   ui.aw = { cs, dg };
   const tile = (n, l) => `<div class="tile"><div class="n">${esc(n)}</div><div class="l">${esc(l)}</div></div>`;
@@ -860,7 +889,8 @@ function render() {
   renderHeader();
   const main = $('#main');
   if (chartRO) { chartRO.disconnect(); chartRO = null; }
-  if (ui.view === 'verwalten') { main.innerHTML = viewVerwalten(); if (cls()) loadReminderInfo(cls()); }
+  if (ui.view === 'einstellungen') main.innerHTML = viewEinstellungen();
+  else if (ui.view === 'verwalten') { main.innerHTML = viewVerwalten(); if (cls()) loadReminderInfo(cls()); }
   else if (!cls()) main.innerHTML = emptyState();
   else if (ui.view === 'klasse') main.innerHTML = viewKlasse();
   else if (ui.view === 'fakten') { main.innerHTML = viewFakten(); loadFakten(); }
@@ -869,7 +899,7 @@ function render() {
   else main.innerHTML = viewErfassen();
   saveUi();   // nach dem Aufbau: die Ansicht eines Kindes legt ui.stu erst fest
 }
-function route() { const h = location.hash.slice(1); ui.view = ['erfassen', 'klasse', 'schueler', 'fakten', 'auswertung', 'verwalten'].includes(h) ? h : (P() ? 'erfassen' : 'klasse'); render(); }
+function route() { const h = location.hash.slice(1); ui.view = ['erfassen', 'klasse', 'schueler', 'fakten', 'auswertung', 'verwalten', 'einstellungen'].includes(h) ? h : (P() ? 'erfassen' : 'klasse'); render(); }
 
 /* ---------- Ereignisse ---------- */
 function bind() {
@@ -1043,8 +1073,16 @@ function bind() {
       else if (act === 'roster-close') { if (await ask('Zuordnungsliste gesichert? Danach sind die Namen aus dieser Seite gelöscht.', 'Ja, gesichert')) { roster = null; render(); } }
       else if (act === 'cards') printCards();
       else if (act === 'csv') csvExport();
+      else if (act === 'gocls') { ui.cls = b.dataset.cid; ui.stu = null; pins = {}; imp = null; roster = null; await loadClass(); location.hash = 'verwalten'; route(); }
+      else if (act === 'rem-all') {
+        const on = $('#ra-on').checked, tm = $('#ra-time').value || '16:30', we = $('#ra-weekend').checked;
+        if (tm < '06:00' || tm > '21:00') return toast('Uhrzeit zwischen 06:00 und 21:00');
+        if (!await ask((classes.length === 1 ? 'Für deine Klasse' : 'Für alle ' + classes.length + ' Klassen') + ': Erinnerung ' + (on ? 'an, ' + tm + ' Uhr' + (we ? ', auch am Wochenende' : ', an Schultagen') : 'aus') + '?', 'Für alle übernehmen')) return;
+        const patch = { reminders: on, reminder_time: tm, reminder_weekend: we };
+        await q(sb.from('classes').update(patch).in('id', classes.map(k => k.id)), 'Erinnerung'); classes.forEach(k => Object.assign(k, patch)); render(); toast('Erinnerung für alle Klassen gespeichert');
+      }
       else if (act === 'rem-keys') { try { const k = await makeVapidKeys(); $('#remkeys').innerHTML = keyBox('VAPID_PUBLIC_KEY (öffentlich)', k.pub) + keyBox('VAPID_PRIVATE_KEY (geheim, nur bei GitHub eintragen)', k.priv); } catch (e) { toast('Schlüssel konnten nicht erzeugt werden (Browser zu alt?)'); } }
-      else if (act === 'rem-secret') { if (!reminderSecret && cls()) await loadReminderInfo(cls()); if (reminderSecret) $('#remkeys').insertAdjacentHTML('beforeend', keyBox('REMINDER_SECRET', reminderSecret)); else toast('Geheimwort nicht verfügbar: Ist schema.sql aktuell?'); }
+      else if (act === 'rem-secret') { const c0 = cls() || classes[0]; if (!reminderSecret && c0) await loadReminderInfo(c0); if (reminderSecret) $('#remkeys').insertAdjacentHTML('beforeend', keyBox('REMINDER_SECRET', reminderSecret)); else toast('Geheimwort nicht verfügbar: Ist schema.sql aktuell?'); }
     } catch (err) { /* Status zeigt den Fehler */ }
   });
 }

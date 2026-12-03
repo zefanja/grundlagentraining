@@ -89,11 +89,24 @@ await go('verwalten'); await sleep(150);
   const tm=p.querySelector('[data-act=rem-time]'); tm.value='17:15'; tm.dispatchEvent(new w.Event('change',{bubbles:true})); await sleep(100);
   const we=p.querySelector('[data-act=rem-weekend]'); we.checked=true; we.dispatchEvent(new w.Event('change',{bubbles:true})); await sleep(100);
   ok(T.classes[0].reminder_time==='17:15'&&T.classes[0].reminder_weekend===true,'Uhrzeit und Wochenende gespeichert');
+  await go('einstellungen'); await sleep(100);   // Einrichtung der Erinnerungen: unter „Einstellungen“
   click('[data-act=rem-keys]'); await sleep(300);
   const keys=[...d.querySelectorAll('#remkeys input')].map(i=>i.value);
   ok(keys.length===2&&/^[A-Za-z0-9_-]{87}$/.test(keys[0])&&/^[A-Za-z0-9_-]{43}$/.test(keys[1]),'Schlüsselpaar im Browser erzeugt (öffentlich 87, privat 43 Zeichen)');
   click('[data-act=rem-secret]'); await sleep(100);
   ok([...d.querySelectorAll('#remkeys input')].some(i=>i.value==='abc123geheim'),'Geheimwort für den Absender angezeigt'); }
+// Getrennt: „Einstellungen“ (allgemein) und „Klasse verwalten“ (nur die gewählte Klasse)
+{ const navs=[...d.querySelectorAll('nav a')].map(x=>x.textContent);
+  ok(navs.includes('Klasse verwalten')&&navs.includes('Einstellungen'),'Reiter „Klasse verwalten“ und „Einstellungen“');
+  ok(d.querySelector('[data-act=addcls]')&&d.querySelector('[data-act=demo-load]')&&d.querySelector('#remsetup')&&!d.querySelector('#stutab')&&!d.querySelector('#rempanel'),'Einstellungen: Klassen, Demo, Einrichtung der Erinnerungen, keine Kindertabelle');
+  T.classes.push({id:'c8',name:'8z',created_at:'3',paper:false});   // zweite Klasse für „für alle Klassen“
+  const t=d.querySelector('#ra-time'); t.value='17:00'; click('[data-act=rem-all]'); await sleep(50);
+  ok(/^Für deine Klasse: Erinnerung an, 17:00 Uhr, (an Schultagen|auch am Wochenende)\?$/.test(d.querySelector('#modal p').textContent),'Rückfrage: Erinnerung für alle Klassen ('+d.querySelector('#modal p').textContent+')');
+  d.querySelector('#modal .ok').click(); await sleep(150);
+  ok(T.classes.filter(k=>k.id==='c1').every(k=>k.reminder_time==='17:00'&&k.reminders===true),'Erinnerung für alle Klassen übernommen (17:00)');
+  T.classes.pop(); T.classes[0].reminder_time='16:30';
+  await go('verwalten'); await sleep(150);
+  ok(d.querySelector('#stutab')&&d.querySelector('#rempanel')&&d.querySelector('input[data-act=paper]')&&!d.querySelector('[data-act=addcls]')&&!d.querySelector('[data-act=demo-load]')&&!d.querySelector('[data-act=rem-keys]'),'Klasse verwalten: Kinder, Papier, Stundenplan, Erinnerung der Klasse; nichts Allgemeines'); }
 // „Für alle“-Zeile: Wertungssprints für die ganze Klasse auf einmal
 { const sel=()=>d.querySelector('#stutab .allrow [data-all=solo_per_day]');
   ok(sel()&&/Für alle/.test(d.querySelector('#stutab .allrow').textContent),'Verwalten: Zeile „Für alle“ in der Kindertabelle');

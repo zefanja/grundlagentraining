@@ -80,7 +80,7 @@ const rpc = (fn, a) => {
   if (fn === 'teacher_demo_clear') { const ids = T.classes.filter((c) => c.is_demo).map((c) => c.id); const sids = T.students.filter((s) => ids.includes(s.class_id)).map((s) => s.id); T.classes = T.classes.filter((c) => !c.is_demo); T.students = T.students.filter((s) => !sids.includes(s.id)); T.sprints = T.sprints.filter((r) => !sids.includes(r.student_id)); return { deleted: ids.length }; }
   return [];
 };
-const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/lehrer.html#verwalten', pretendToBeVisual: true, beforeParse(w) {
+const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/lehrer.html#einstellungen', pretendToBeVisual: true, beforeParse(w) {
   w.__fake = { auth: { getSession: async () => ({ data: { session: { user: { id: 't' } } } }), signOut: async () => {} }, from: (t) => new B(t), rpc: (fn, a) => Promise.resolve({ data: rpc(fn, a), error: null }) };
   w.ResizeObserver = class { constructor(cb) { this.cb = cb; } observe() { setTimeout(() => this.cb(), 0); } disconnect() {} };
   Object.defineProperty(w.HTMLElement.prototype, 'clientWidth', { get() { return 600; } }); Object.defineProperty(w.HTMLElement.prototype, 'clientHeight', { get() { return 260; } });
@@ -135,8 +135,10 @@ ok(d.querySelector('nav a.on').dataset.v === 'klasse', '„Papier erfassen“ is
 // entfernen
 w.location.hash = 'verwalten'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(100);
 ok(!/Schreib|Ziel Papier/.test(d.querySelector('#stutab thead').textContent), 'Verwalten (5a): keine Papier-Spalten');
+w.location.hash = 'verwalten'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(100);   // Papier: unter „Klasse verwalten“
 const box = d.querySelector('input[data-act=paper][data-cid="' + sel.value + '"]'); box.checked = true; box.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(150);
 ok(/Schreib/.test(d.querySelector('#stutab thead').textContent) && !d.querySelector('nav a[data-v=erfassen]').hidden, 'Papier in den Einstellungen einschalten zeigt alles wieder');
+w.location.hash = 'einstellungen'; w.dispatchEvent(new w.HashChangeEvent('hashchange')); await sleep(100);
 click('[data-act=demo-clear]'); await sleep(50); click('#modal .ok'); await sleep(300);
 ok(rpcCalls.includes('teacher_demo_clear') && [...d.querySelectorAll('#f-cls option')].map((o) => o.textContent).join('|') === 'G6a', 'Demodaten entfernt, echte Klasse bleibt');
 ok(errs.length === 0, 'keine Skriptfehler ' + errs.join(' | '));
