@@ -30,6 +30,7 @@ h2{font-size:20px;margin:18px 0 8px}
 .big.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
 .link{background:none;border:0;color:var(--muted);text-decoration:underline;font:inherit;padding:10px;min-height:44px;cursor:pointer}
 /* Anmeldung: PIN-Feld */
+#app.native-kbd .pad{display:none}
 .vh{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;white-space:nowrap}
 .pinf label{display:block;text-align:center;margin:8px 0 6px}
 .pinrow{display:flex;gap:8px;align-items:center}
@@ -227,7 +228,7 @@ function record(att, extra, f, g, ms) {
   return ok;
 }
 let loginPaste = null;   // Einfügen-Handler der Anmeldeseite
-function stopAll() { if (loginPaste) { document.removeEventListener('paste', loginPaste); loginPaste = null; } clearInput(); cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
+function stopAll() { app.classList.remove('native-kbd'); if (loginPaste) { document.removeEventListener('paste', loginPaste); loginPaste = null; } clearInput(); cancelAnimationFrame(raf); timers.forEach(clearTimeout); timers = []; onKey = null; clearTimeout(idle); stopCamera(); }
 
 /* ---------- Offline-Puffer ---------- */
 let lastAdvance = null;   // automatischer Stufen-/Satzwechsel oder bestandene Kontrolle (vom Server)
@@ -385,6 +386,10 @@ function viewLogin(msg) {
   const docPaste = e => { if (e.target === el || !document.body.contains(el)) return; const t = e.clipboardData && e.clipboardData.getData('text'); if (!t) return; e.preventDefault(); set(fromText(t)); changed(); };
   loginPaste = docPaste; document.addEventListener('paste', docPaste);   // stopAll entfernt ihn wieder
   $('#pinf').onsubmit = e => { e.preventDefault(); set(el.value); submit(); };
+  // Tippt man ins Feld, öffnet das Gerät seine eigene Tastatur (auch für Einfügen und Passwortmanager):
+  // solange die App-Tastatur ausblenden, sonst liegen zwei Tastaturen übereinander
+  el.addEventListener('focus', () => app.classList.add('native-kbd'));
+  el.addEventListener('blur', () => app.classList.remove('native-kbd'));
   $('#eye').onclick = () => { const show = el.type === 'password'; el.type = show ? 'text' : 'password'; $('#eye').textContent = show ? 'verbergen' : 'zeigen'; $('#eye').setAttribute('aria-pressed', String(show)); };
   onKey = k => {
     if (k === 'ok') return submit();
