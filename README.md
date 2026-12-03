@@ -84,4 +84,4 @@ Bei einem Tag `v…` (z. B. `git tag v1.0 && git push --tags`) entsteht zusätzl
 
 ## Datenschutz
 
-In die App gehören nur Kürzel, keine Namen. `app/web/config.js` (Zugangsdaten zur eigenen Supabase-Instanz) wird nicht eingecheckt; der Workflow bricht ab, falls sie doch im Repo landet.
+In die App gehören nur Kürzel, keine Namen. Klarnamen aus einer importierten Klassenliste bleiben nur im geöffneten Browser-Tab. Sie erscheinen auf der Zuordnungsliste und auf den Zugangskarten, die direkt nach dem Import gedruckt werden, und gehen nie an Supabase. Spätere Karten zeigen nur Kürzel und PIN. `app/web/config.js` (Zugangsdaten zur eigenen Supabase-Instanz) wird nicht eingecheckt; der Workflow bricht ab, falls sie doch im Repo landet.

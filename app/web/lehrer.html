@@ -139,6 +139,8 @@ tr.cur td{background:var(--soft)}
   .card .who{font-size:13pt;font-weight:700}
   .card .who.long{font-size:10.5pt}
   .card .who.xlong{font-size:9pt}
+  /* Klarname (nur direkt nach dem Import): lange Namen dürfen auf zwei Zeilen umbrechen */
+  .card .who.name.long,.card .who.name.xlong{white-space:normal;text-overflow:clip;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.15}
   .card .pinl{margin-top:2mm;font-size:9pt;color:#555}
   .card .pin{font:700 17pt ui-monospace,monospace;letter-spacing:.08em;white-space:nowrap}
   .card .qr{align-self:start}
@@ -602,7 +604,7 @@ function viewImport() {
     <div class="bar" style="margin-top:8px"><button class="pri" data-act="imp-go">${imp.length} Kinder anlegen und PINs erzeugen</button><button data-act="imp-reroll">Kürzel neu würfeln</button><button data-act="imp-cancel">Abbrechen</button></div>`;
   }
   if (roster) {
-    h += `<div class="note" style="margin-top:12px"><b>Zuordnungsliste jetzt sichern!</b> Die Namen sind nur bis zum Neuladen dieser Seite bekannt und werden nirgends gespeichert. Bewahre die Liste lokal auf (z. B. bei deinen Unterlagen), nicht in der App.</div>
+    h += `<div class="note" style="margin-top:12px"><b>Zuordnungsliste jetzt sichern!</b> Die Namen sind nur bis zum Neuladen dieser Seite bekannt und werden nirgends gespeichert. Bewahre die Liste lokal auf (z. B. bei deinen Unterlagen), nicht in der App. <b>Zugangskarten mit Namen</b> gibt es nur jetzt; spätere Ausdrucke zeigen nur Kürzel und PIN.</div>
     <div class="bar" style="margin-top:8px"><button class="pri" data-act="roster-print">Zuordnungsliste drucken / als PDF</button><button data-act="roster-csv">Zuordnungsliste als Excel-Datei (CSV)</button><button data-act="cards">Zugangskarten drucken</button><button data-act="roster-close">Fertig</button></div>`;
   }
   return h + '</div>';
@@ -995,10 +997,14 @@ function schuelerUrl() { return C.schuelerUrl || new URL('schueler.html', locati
 async function printCards() {
   const c = cls(); const list = students.filter(s => pins[s.id]); if (!list.length) return toast('Erst PINs erzeugen');
   const base = schuelerUrl();
+  // Klarnamen nur direkt nach dem Import (roster im Arbeitsspeicher dieses Tabs, nie in Supabase):
+  // Dann steht der Name groß auf der Karte, Klasse und Kürzel teilen sich die Zeile darüber.
+  const nameOf = s => { const p = roster && roster.find(r => r.id === s.id); return p ? [p.vorname, p.name].filter(Boolean).join(' ').trim() : ''; };
   const card = s => {
+    const nm = nameOf(s);
     const url = base + '#p=' + encodeURIComponent(pins[s.id]);
     let svg = ''; try { const qr = window.qrcode(0, 'M'); qr.addData(url); qr.make(); svg = qr.createSvgTag({ cellSize: 3, margin: 0, scalable: true }); } catch (e) {}
-    return `<div class="card"><div><div class="brand"><img src="icon.svg" alt="">Sattelfest</div><div class="cls">Klasse ${esc(c.name)}</div><div class="who${s.code.length > 9 ? ' xlong' : s.code.length > 7 ? ' long' : ''}">Kürzel ${esc(s.code)}</div><div class="pinl">PIN:</div><div class="pin">${esc(fmtPin(pins[s.id]))}</div></div><div class="qr">${svg}</div><div class="foot"><span>QR-Code scannen = angemeldet · Karte wie einen Schlüssel behandeln</span><span>${esc(base)}</span></div></div>`;
+    return `<div class="card"><div><div class="brand"><img src="icon.svg" alt="">Sattelfest</div>${nm ? `<div class="cls">Klasse ${esc(c.name)} · Kürzel ${esc(s.code)}</div><div class="who name${nm.length > 24 ? ' xlong' : nm.length > 17 ? ' long' : ''}">${esc(nm)}</div>` : `<div class="cls">Klasse ${esc(c.name)}</div><div class="who${s.code.length > 9 ? ' xlong' : s.code.length > 7 ? ' long' : ''}">Kürzel ${esc(s.code)}</div>`}<div class="pinl">PIN:</div><div class="pin">${esc(fmtPin(pins[s.id]))}</div></div><div class="qr">${svg}</div><div class="foot"><span>QR-Code scannen = angemeldet · Karte wie einen Schlüssel behandeln</span><span>${esc(base)}</span></div></div>`;
   };
   $('#print').innerHTML = `<div class="cards">${list.map(card).join('')}</div>`;
   // Icon erst laden, sonst fehlt es auf dem Ausdruck (höchstens 1,5 s warten)

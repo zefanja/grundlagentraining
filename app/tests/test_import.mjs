@@ -87,6 +87,13 @@ ok(lines.some((l) => l.startsWith("4;'=Test;Böse;")), 'CSV: Formel-Injektion en
 
 click('[data-act=cards]'); await sleep(1700);
 ok(printed === 2 && d.querySelectorAll('#print .card').length === 5, 'Zugangskarten für die importierten Kinder');
+{ const c0 = [...d.querySelectorAll('#print .card')].find((c) => /Anna-Lena Müller/.test(c.textContent));
+  ok(c0 && c0.querySelector('.who.name').textContent === 'Anna-Lena Müller' && /Klasse 6a · Kürzel /.test(c0.querySelector('.cls').textContent) && c0.querySelector('.pin'), 'erste Karten (direkt nach dem Import): Klarname, Klasse und Kürzel, PIN');
+  ok(!sent.some((x) => /Müller|Anna-Lena/.test(x)), 'Klarnamen gehen nie an Supabase'); }
+// Nach „Fertig“ (Zuordnungsliste geschlossen) kennt die Seite die Namen nicht mehr: Karten nur mit Kürzel
+click('[data-act=roster-close]'); await sleep(50); d.querySelector('#modal .ok').click(); await sleep(100);
+click('[data-act=cards]'); await sleep(300);
+ok(d.querySelectorAll('#print .card').length === 5 && !/Müller|Anna-Lena/.test(d.querySelector('#print').textContent) && /Kürzel /.test(d.querySelector('#print .who').textContent), 'spätere Karten: nur Kürzel und PIN, keine Namen');
 
 // 2) CSV in Windows-1252 mit Titelzeilen über der Kopfzeile
 const latin1 = Buffer.from('Klassenliste 6a;;\r\n;;\r\nlfd. Nr.;Nachname;Vorname\r\n1;Weiß;Jürgen\r\n2;"Groß; Klein";Zoë\r\n', 'latin1');
