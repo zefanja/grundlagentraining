@@ -232,7 +232,9 @@ function stopAll() { if (loginPaste) { document.removeEventListener('paste', log
 /* ---------- Offline-Puffer ---------- */
 let lastAdvance = null;   // automatischer Stufen-/Satzwechsel oder bestandene Kontrolle (vom Server)
 let lastSaved = null;      // letzte Antwort des Servers (Tipptest: tap_rate)
-async function save(payload) {
+let saveQueue = Promise.resolve();   // letztes Speichern (die Startseite wartet darauf, siehe homeFresh)
+function save(payload) { const p = saveNow(payload); saveQueue = p.catch(() => {}); return p; }
+async function saveNow(payload) {
   lastAdvance = null; lastSaved = null;
   try {
     const r = await rpc('student_save', Object.assign({ p_token: token }, payload));
@@ -490,6 +492,14 @@ function placeCard() {
     <button class="big" id="place">Einstufung starten · ${S.esc(p.set)}</button></div>`;
 }
 async function refreshState() { try { const r = await rpc('student_state', { p_token: token }); if (r && !r.error) me = r; } catch (e) {} }
+// Zurück zur Startseite mit aktuellem Stand: erst fertig speichern, dann den Zustand neu laden
+// (sonst fehlen z. B. der letzte Sprint, „Sprints heute“ oder der verbrauchte Wertungssprint)
+async function homeFresh(note) {
+  stopAll();
+  app.innerHTML = '<div class="top"><b>Sattelfest</b></div><div class="body"><p class="muted">Lädt…</p></div>';
+  await saveQueue; await refreshState();
+  viewHome(note);
+}
 async function startPlace() {
   const b = $('#place'); if (b) b.disabled = true;
   let r;
@@ -695,7 +705,7 @@ function viewResult(correct, errors, wrong, yesNoWrong, saving, inClass) {
     if (m.length) el.innerHTML = '<p style="margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--teal2)">' + m.join('<br>') + '</p>';
   });
   saving.then(ok => { const el = $('#sv'); if (el) el.textContent = ok === 'solo' ? 'Gespeichert: zählt als Wertungssprint.' : ok === 'class' ? 'Gespeichert: zählt als Unterrichtssprint.' : ok ? (inClass && inClass.ticket ? 'Gespeichert, aber als Übung (Wertungssprint war abgelaufen).' : inClass ? 'Gespeichert, aber als Übung (Freigabe war schon vorbei).' : 'Gespeichert als Übung.') : inClass && inClass.ticket ? 'Ohne Verbindung: wird später gesendet. Kommt es nicht innerhalb von 5 Minuten an, zählt es als Übung.' : 'Ohne Verbindung: wird später gesendet.'; });
-  $('#home').onclick = () => shared() ? logout(false) : start();
+  $('#home').onclick = async () => { const b = $('#home'); b.disabled = true; b.textContent = 'Wird gespeichert…'; await saving; shared() ? logout(false) : start(); };
   const r = $('#rep'); if (r) r.onclick = () => viewRepair(wrong);
 }
 
@@ -705,7 +715,7 @@ function viewRepair(list) {
   let queue = []; list.forEach(f => queue.push({ f, n: 0 }));
   const total = list.length * 3; let doneN = 0;
   const step = () => {
-    if (!queue.length) return shared() ? logout(false) : viewHome('<b>Reparatur geschafft.</b> Diese Aufgaben kommen im nächsten Sprint wieder.');
+    if (!queue.length) return shared() ? logout(false) : homeFresh('<b>Reparatur geschafft.</b> Diese Aufgaben kommen im nächsten Sprint wieder.');
     const q = queue.shift();
     app.innerHTML = `<div class="stage"><div class="bar"><i style="width:${doneN / total * 100}%"></i></div><div class="note">Anschauen und merken</div><div class="show">${solved(q.f)}</div>${whyText(q.f) ? `<div class="note">${S.esc(whyText(q.f))}</div>` : ''}</div>${padHTML('Weiter')}`;
     onKey = k => { if (k === 'ok') ask(q); };
@@ -741,7 +751,7 @@ function viewPractice() {
     stopAll();
     const ok = att.filter(a => a.ok).length;
     save({ p_mode: 'ueben', p_set: me.set, p_correct: ok, p_errors: att.length - ok, p_attempts: att.concat(extra) });
-    viewHome('<b>Satz geübt.</b> Jede Aufgabe zweimal richtig und schnell. Jetzt ein Sprint?');
+    homeFresh('<b>Satz geübt.</b> Jede Aufgabe zweimal richtig und schnell. Jetzt ein Sprint?');
   };
   const askNext = () => {
     if (!queue.length) return finish();

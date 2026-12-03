@@ -319,4 +319,38 @@ ok(errs6.length===0,'keine Skriptfehler Teil 6 '+errs6.join('|'));
   ok(d8.querySelector('#go')&&!d8.querySelector('#place'),'danach normales Training, keine Einstufung mehr');
   ok(errs8.length===0,'keine Skriptfehler Teil 8 '+errs8.join('|'));
 }
+// ---- Teil 9: Startseite nach dem Sprint aktuell (Speichern langsam, Kind tippt sofort „Fertig“) ----
+{
+  const [st9]=await as('authenticated',T1,`insert into students(class_id,code,set_id,stage,tap_rate) values ($1,'FR9','A1',2,120) returning *`,[cls.id]);
+  await db.exec(`insert into sprints(student_id,set_id,correct,errors,kind,medium,mode) values ('${st9.id}','A1',120,0,'T','app','tipp')`);
+  const pin9=(await as('authenticated',T1,`select teacher_new_pin($1) j`,[st9.id]))[0].j.pin;
+  const dom9=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/schueler.html#p='+pin9,pretendToBeVisual:true,beforeParse(w){
+    let clock=0; w.__clock=v=>clock=v; w.__adv=d=>clock+=d; w.performance.now=()=>clock;
+    w.requestAnimationFrame=cb=>setTimeout(()=>cb(clock),5); w.cancelAnimationFrame=id=>clearTimeout(id);
+    w.fetch=async(url,opts)=>{const fn=url.split('/rpc/')[1];const a=JSON.parse(opts.body);const keys=Object.keys(a);
+      if(fn==='student_save') await new Promise(r=>setTimeout(r,800));   // langsame Verbindung
+      const sql=`select public.${fn}(${keys.map((k,i)=>k+'=>$'+(i+1)+(k==='p_attempts'?'::jsonb':'')).join(',')}) j`;
+      const vals=keys.map(k=>k==='p_attempts'?JSON.stringify(a[k]):a[k]);
+      const rows=await as('anon',null,sql,vals); return {ok:true,status:200,json:async()=>rows[0].j};};
+  }});
+  const w9=dom9.window,d9=w9.document; const press9=k=>{const b=d9.querySelector(`.pad button[data-k="${k}"]`);if(!b)throw new Error('no key '+k);b.dispatchEvent(new w9.MouseEvent('pointerdown',{bubbles:true}))};
+  const fig=()=>[...d9.querySelectorAll('.fig div')].map(x=>x.textContent.replace(/\s+/g,''));
+  await sleep(800);
+  w9.__clock(0); d9.querySelector('#go').click(); await sleep(2700);
+  for(let i=0;i<3;i++){ const t=d9.querySelector('#prob').textContent.split(' =')[0]; w9.__adv(1500); for(const ch of String(solve(t))) press9(ch); }
+  const t9=d9.querySelector('#prob').textContent.split(' =')[0]; w9.__adv(1500); for(const ch of String(solve(t9)+1)) press9(ch); press9('ok');   // ein Fehler → Reparatur
+  w9.__adv(60001); await sleep(100);
+  d9.querySelector('#home').click(); await sleep(100);
+  ok(/Wird gespeichert/.test(d9.querySelector('#home').textContent),'„Fertig“ wartet aufs Speichern');
+  await sleep(1500);
+  ok(fig().some(x=>x==='3letzterSprint')&&fig().some(x=>x==='1Sprintsheute'),'Startseite danach aktuell: letzter Sprint 3, Sprints heute 1 '+JSON.stringify(fig()));
+  // Reparatur nach einem zweiten Sprint: zurück zur Startseite ebenfalls mit neuem Stand
+  w9.__clock(0); d9.querySelector('#go').click(); await sleep(2700);
+  const t2=d9.querySelector('#prob').textContent.split(' =')[0]; w9.__adv(1500); for(const ch of String(solve(t2)+1)) press9(ch); press9('ok');
+  w9.__adv(60001); await sleep(100);
+  d9.querySelector('#rep').click(); await sleep(100);
+  for(let k=0;k<3;k++){ press9('ok'); await sleep(50); const q=d9.querySelector('#prob').textContent.split(' =')[0]; for(const ch of String(solve(q))) press9(ch); await sleep(500); }
+  await sleep(1800);
+  ok(/Reparatur geschafft/.test(d9.body.textContent)&&fig().some(x=>x==='2Sprintsheute')&&fig().some(x=>x==='0letzterSprint'),'nach der Reparatur: Startseite mit neuem Stand (2 Sprints heute) '+JSON.stringify(fig()));
+}
 process.exit();
