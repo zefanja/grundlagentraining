@@ -69,7 +69,7 @@ ok(names.every((n) => !wire.includes(n) && !wire.includes(JSON.stringify(n).slic
 const ins = sent.map((x) => JSON.parse(x)).find((x) => x.op === 'insert');
 ok(ins && ins.p.length === 5 && ins.p.every((r) => Object.keys(r).sort().join() === 'class_id,code'), 'Insert enthält nur class_id und Kürzel');
 ok(sent.filter((x) => x.includes('teacher_new_pin')).length === 5, '5 PINs erzeugt');
-ok(d.querySelectorAll('#stutab tbody tr').length === 6, 'Kinder in der Tabelle');
+ok(d.querySelectorAll('#stutab tbody tr[data-sid]').length === 6, 'Kinder in der Tabelle');
 ok(/Zuordnungsliste jetzt sichern/.test(d.body.textContent), 'Hinweis: Zuordnungsliste sichern');
 
 click('[data-act=roster-print]'); await sleep(50);
