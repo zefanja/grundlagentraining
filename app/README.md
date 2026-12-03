@@ -55,7 +55,7 @@ SUPABASE_URL=https://xyz.supabase.co SUPABASE_ANON_KEY=... node scripts/build-pa
 
 ## Klassenliste importieren
 
-Unter *Verwalten → Aus Klassenliste importieren* eine Excel-Datei (.xlsx) oder CSV mit einer Kopfzeile „Name“ und „Vorname“ (optional „lfd. Nr.“) wählen.
+Unter *Klasse verwalten → Aus Klassenliste importieren* eine Excel-Datei (.xlsx) oder CSV mit einer Kopfzeile „Name“ und „Vorname“ (optional „lfd. Nr.“) wählen.
 
 - Gibt es eine Spalte „lfd. Nr.“, werden nur Zeilen mit einer Nummer übernommen. Zusatzangaben unter der Liste (Klasse:, Weiblich:, Gesamt:, Klassenlehrer: …) werden ignoriert.
 - Die Datei wird **nur im Browser** gelesen. Jedes Kind bekommt ein **zufälliges Kürzel** (z. B. `KX47`); an Supabase geht nur das Kürzel, kein Name.
@@ -64,12 +64,12 @@ Unter *Verwalten → Aus Klassenliste importieren* eine Excel-Datei (.xlsx) oder
 
 ## Papier ein- oder ausschalten (pro Klasse)
 
-Standardmäßig arbeitet eine Klasse **nur mit der App**. Alles, was zum Papier gehört (Reiter „Papier erfassen“, Papierwerte und -ziele, Schreibtempo, Eingangs-/Halbjahrestest, Papier in der Auswertung), ist ausgeblendet. Unter *Verwalten → Klassen* lässt es sich mit dem Häkchen **Papier-Sprints** für eine Klasse einschalten. Die Auswertung rechnet ohne Papier mit den App-Unterrichtssprints.
+Standardmäßig arbeitet eine Klasse **nur mit der App**. Alles, was zum Papier gehört (Reiter „Papier erfassen“, Papierwerte und -ziele, Schreibtempo, Eingangs-/Halbjahrestest, Papier in der Auswertung), ist ausgeblendet. Unter *Klasse verwalten → Einstellungen dieser Klasse* lässt es sich mit dem Häkchen **Papier-Sprints** für eine Klasse einschalten. Die Auswertung rechnet ohne Papier mit den App-Unterrichtssprints.
 
 ## Auswertung und Demo
 
 - **Auswertung** (eigener Reiter): Kennzahlen der Klasse, Entwicklung von Papier und App im Verhältnis zum persönlichen Ziel (Median pro Woche, mit Tabellenansicht), abgeschlossene Sätze pro Woche, Eingangstest und letzter Test je Rechenart sowie alle Klassen im Vergleich.
-- **Demodaten** (unter *Verwalten → Demo zum Vorführen*): lädt zwei erfundene Klassen mit 8 Wochen Verlauf: Demo 5a (Plus/Minus, nur App) und Demo 6b (Einmaleins, App und Papier), gut zum Zeigen in der Fachschaft. Demo-Klassen sind in der Auswahl mit „(Demo)“ markiert und werden mit „Demodaten entfernen“ samt allen Werten gelöscht; echte Klassen bleiben unberührt.
+- **Demodaten** (unter *Einstellungen → Demo zum Vorführen*): lädt zwei erfundene Klassen mit 8 Wochen Verlauf: Demo 5a (Plus/Minus, nur App) und Demo 6b (Einmaleins, App und Papier), gut zum Zeigen in der Fachschaft. Demo-Klassen sind in der Auswahl mit „(Demo)“ markiert und werden mit „Demodaten entfernen“ samt allen Werten gelöscht; echte Klassen bleiben unberührt.
 
 ## Ablauf mit den Kindern
 
@@ -120,13 +120,13 @@ Die App führt für jedes Kind und jede Aufgabe ein Gedächtnis nach **FSRS-4.5*
 Für das Kriterium zählen nur Papierwerte und **App-Sprints im Unterrichtsfenster**. Üben zu Hause ist erlaubt und erwünscht, wird gespeichert und angezeigt („geübt“), zählt aber nicht. Das Fenster öffnet sich auf zwei Wegen, eine Codeeingabe gibt es nicht:
 
 - **Freigeben:** In der Lehrer-App „Unterrichtssprint freigeben“ (12 Minuten, verlängerbar). Die Schüler-App zeigt dann „Unterrichtssprint starten“ und prüft alle 30 Sekunden, ob freigegeben ist.
-- **Automatisch:** Unter „Verwalten“ feste Zeiten pro Klasse eintragen (z. B. Montag 07:50, 15 min). In diesen Zeiten zählen Sprints ohne Klick.
+- **Automatisch:** Unter „Klasse verwalten“ feste Zeiten pro Klasse eintragen (z. B. Montag 07:50, 15 min). In diesen Zeiten zählen Sprints ohne Klick.
 
 Nach dem Ende gibt es 3 Minuten Nachlauf, damit ein laufender Sprint noch zählt. Die Prüfung passiert auf dem Server nach deutscher Zeit; die Uhr des Handys spielt keine Rolle.
 
 ### Wertungssprints ohne Unterricht (Pilot)
 
-Für einzelne Kinder, die die App schon nutzen, ohne dass es eine gemeinsame Übungszeit gibt. Einstellen unter *Verwalten → Kinder → Wertungssprints*: aus (Standard), 1 oder 2 pro Tag.
+Für einzelne Kinder, die die App schon nutzen, ohne dass es eine gemeinsame Übungszeit gibt. Einstellen unter *Klasse verwalten → Kinder → Wertungssprints* (oder für alle Kinder in der Zeile „Für alle“): aus (Standard), 1 oder 2 pro Tag.
 
 - Das Kind sieht in der Schüler-App die Karte **Wertungssprint** mit „Heute noch 2 von 2“ und startet ihn bewusst. Üben vorher ist erlaubt und verbraucht nichts.
 - **Verbraucht wird der Versuch beim Start**, nicht beim Speichern: Wer abbricht oder die App schließt, hat ihn verbraucht. So zählt nicht der beste von vielen Versuchen. Der Start braucht Internet; das Ergebnis muss innerhalb von 5 Minuten ankommen, sonst zählt es als Übung.
@@ -143,7 +143,7 @@ Für einzelne Kinder, die die App schon nutzen, ohne dass es eine gemeinsame Üb
 
 ## Tägliche Erinnerung (Web-Push)
 
-Kinder bekommen einmal am Tag eine Erinnerung, wenn sie an dem Tag noch nichts geübt haben (der Tipptest zählt nicht als Üben). Standard sind **16:30 Uhr an Schultagen**. Die Lehrkraft stellt das pro Klasse unter **Verwalten → Tägliche Erinnerung** ein: an/aus, Uhrzeit (06:00–21:00), auch am Wochenende. Dort steht auch, wie viele Kinder ein Gerät angemeldet haben.
+Kinder bekommen einmal am Tag eine Erinnerung, wenn sie an dem Tag noch nichts geübt haben (der Tipptest zählt nicht als Üben). Standard sind **16:30 Uhr an Schultagen**. Die Lehrkraft stellt das unter **Einstellungen → Tägliche Erinnerung** für alle Klassen auf einmal oder unter **Klasse verwalten** für eine einzelne Klasse ein: an/aus, Uhrzeit (06:00–21:00), auch am Wochenende. Dort steht auch, wie viele Kinder ein Gerät angemeldet haben.
 
 - **Erlaubnis:** Die Erinnerung ist automatisch eingeschaltet. Die installierte App (Home-Bildschirm) fragt beim Öffnen einmal nach der Erlaubnis. Auf iPad und iPhone geht Web-Push nur in der installierten App (ab iOS/iPadOS 16.4); im normalen Browser-Tab zeigt die App einen Hinweis. Das Kind kann die Erinnerung auf der Startseite aus- und wieder einschalten.
 - **Geteilte Geräte:** Auf geteilten Geräten (`#geraet=gemeinsam`) gibt es keine Erinnerungen.
@@ -151,7 +151,7 @@ Kinder bekommen einmal am Tag eine Erinnerung, wenn sie an dem Tag noch nichts g
 - **Nachricht:** Sie enthält nur einen neutralen Text („Zeit für deinen Sprint! Eine Minute reicht.“), keine Namen oder Ergebnisse. Sie läuft über den Push-Dienst des Geräts (Apple, Google, Mozilla).
 
 **Einrichtung (einmalig):**
-1. Lehrer-App → Verwalten → Tägliche Erinnerung → **Einrichtung**: „Schlüsselpaar erzeugen“ und „Geheimwort anzeigen“. Die Schlüssel entstehen nur im Browser.
+1. Lehrer-App → **Einstellungen → Tägliche Erinnerung → Einrichtung**: „Schlüsselpaar erzeugen“ und „Geheimwort anzeigen“. Die Schlüssel entstehen nur im Browser.
 2. Auf GitHub unter **Settings → Secrets and variables → Actions** drei Secrets anlegen: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `REMINDER_SECRET`. Optional die Variable `VAPID_SUBJECT` (`mailto:…` oder `https://…` als Kontakt für die Push-Dienste).
 3. Die Seite neu veröffentlichen (**Actions → CI → Run workflow** auf `main`), damit der öffentliche Schlüssel in `config.js` steht.
 4. `supabase/schema.sql` einmal neu ausführen, falls noch nicht geschehen.
