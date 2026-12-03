@@ -28,13 +28,13 @@ class B{constructor(t){this.t=t;this.f=[];this.op='select';this.p=null;this.one=
   if(this.op==='delete'){T[this.t]=tb.filter(r=>!m.includes(r));return m}
   this.total=m.length; let out=this.rng?m.slice(this.rng[0],this.rng[1]+1):m; if(this.lim!=null) out=out.slice(0,this.lim); return this.head?null:out}
  then(res,rej){const data=this.exec();return Promise.resolve({data,error:null,count:this.cnt?this.total:null}).then(res,rej)}}
-const rpcs={teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return a.p_correct===41?{ok:true,id:9999,student:{advanced:'set',checks:['M4'],set_id:'A7',stage:1,since:today,since_sprint:9999,done:[{set:'A6',d:today,checks:[]}]}}:{ok:true}},teacher_new_pin:a=>{calls.push('pin:'+a.p_student);return{pin:'0'+String(1000000+id++).slice(-7)}},
+const rpcs={teacher_reminder_info:a=>({secret:'abc123geheim',students:1}),teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return a.p_correct===41?{ok:true,id:9999,student:{advanced:'set',checks:['M4'],set_id:'A7',stage:1,since:today,since_sprint:9999,done:[{set:'A6',d:today,checks:[]}]}}:{ok:true}},teacher_new_pin:a=>{calls.push('pin:'+a.p_student);return{pin:'0'+String(1000000+id++).slice(-7)}},
  teacher_fact_stats:a=>[{fact:'G2|3·7',set_id:'G2',n:10,errors:5,median_ms:4200,e_fakt:3,e_stelle:2,e_vz:0},{fact:'D3|2·4',set_id:'D3',n:8,errors:4,median_ms:5000,e_fakt:1,e_stelle:3,e_vz:0},{fact:'N2|3·4',set_id:'N2',n:6,errors:3,median_ms:3000,e_fakt:0,e_stelle:0,e_vz:2},{fact:'7 · 8',set_id:'M7',n:12,errors:4,median_ms:3800},{fact:'56 : 8',set_id:'M7',n:6,errors:1,median_ms:3100},{fact:'4 · 6',set_id:'M5',n:9,errors:0,median_ms:1200},{fact:'8 + 5',set_id:'A6',n:5,errors:1,median_ms:2400}]};
 const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/lehrer.html#erfassen',pretendToBeVisual:true,beforeParse(w){
  w.__fake={auth:{getSession:async()=>({data:{session:{user:{id:'t'}}}}),signOut:async()=>{}},from:t=>new B(t),rpc:(fn,a)=>Promise.resolve({data:rpcs[fn](a),error:null})};
  w.__blobs=[]; w.URL.createObjectURL=b=>{w.__blobs.push(b);return 'blob:x'};
  w.ResizeObserver=class{constructor(cb){this.cb=cb}observe(){setTimeout(()=>this.cb(),0)}disconnect(){}};
- w.print=()=>calls.push('print'); w.confirm=()=>true;
+ w.print=()=>calls.push('print'); w.confirm=()=>true; if(!w.crypto||!w.crypto.subtle) Object.defineProperty(w,'crypto',{value:globalThis.crypto});
  Object.defineProperty(w.HTMLElement.prototype,'clientWidth',{get(){return 700}});Object.defineProperty(w.HTMLElement.prototype,'clientHeight',{get(){return 300}});
 }});
 const w=dom.window,d=w.document;const errs=[];w.addEventListener('error',e=>errs.push(e.message));w.addEventListener('unhandledrejection',e=>errs.push('rej '+e.reason));
@@ -83,7 +83,18 @@ click('[data-act=op][data-o=X]');await sleep(100);
   const mk=[...d.querySelectorAll('#errkinds tbody tr')].map(tr=>[...tr.children].map(td=>td.textContent.trim()).join(' ').replace(/\s+/g,' '));
   ok(mk.length===3&&/^G Große Zahlen 5 3 60 % 2 40 % 0 0 %/.test(mk[1])&&/^N Negative Zahlen 3 0 0 % 0 0 % 2 67 % 1 33 %/.test(mk[2]),'Fehlerarten je Modul '+JSON.stringify(mk));
   ok(/Faktenfehler/.test(d.querySelector('#worst').textContent)&&/Stellenwertfehler/.test(d.querySelector('#worst').textContent),'Erklärung der Fehlerarten'); }
-await go('verwalten');
+await go('verwalten'); await sleep(150);
+{ const p=d.querySelector('#rempanel');
+  ok(p&&p.querySelector('[data-act=rem-on]').checked&&p.querySelector('[data-act=rem-time]').value==='16:30'&&/1 von 2 Kindern/.test(p.textContent),'Verwalten: Erinnerung an, 16:30, angemeldete Kinder');
+  const tm=p.querySelector('[data-act=rem-time]'); tm.value='17:15'; tm.dispatchEvent(new w.Event('change',{bubbles:true})); await sleep(100);
+  const we=p.querySelector('[data-act=rem-weekend]'); we.checked=true; we.dispatchEvent(new w.Event('change',{bubbles:true})); await sleep(100);
+  ok(T.classes[0].reminder_time==='17:15'&&T.classes[0].reminder_weekend===true,'Uhrzeit und Wochenende gespeichert');
+  click('[data-act=rem-keys]'); await sleep(300);
+  const keys=[...d.querySelectorAll('#remkeys input')].map(i=>i.value);
+  ok(keys.length===2&&/^[A-Za-z0-9_-]{87}$/.test(keys[0])&&/^[A-Za-z0-9_-]{43}$/.test(keys[1]),'Schlüsselpaar im Browser erzeugt (öffentlich 87, privat 43 Zeichen)');
+  click('[data-act=rem-secret]'); await sleep(100);
+  ok([...d.querySelectorAll('#remkeys input')].some(i=>i.value==='abc123geheim'),'Geheimwort für den Absender angezeigt'); }
+
 ok(!d.querySelector('main').textContent.includes('K7M3QX'),'kein Klassencode mehr in der Oberfläche');
 d.querySelector('#n-stu').value='03\n04\n01';click('[data-act=addstu]');await sleep(100);
 ok(d.querySelectorAll('#stutab tbody tr').length===4,'students added (dupe skipped)');

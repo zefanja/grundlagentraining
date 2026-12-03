@@ -54,6 +54,7 @@ Gezählt werden **richtige Aufgaben pro Minute**: letzte bearbeitete Zeile × 4,
 - Ziel auf Papier: Schreibtempo (Ziffern/min) ÷ 2,5
 - Ziel in der App: Tipptempo (Ziffern/min) ÷ 3 im 1+1 und 1×1. In den Aufbaumodulen gilt ein Faktor pro Satz: aus den Tipps pro Aufgabe berechnet, bei Denkaufgaben (Ja/Nein, Teilerpaare, kgV, ggT, Prozent, Kürzen) als Startwert geschätzt.
 - Ja/Nein-Sätze: Jede falsche Antwort wird abgezogen, denn beim Raten liegt man zur Hälfte richtig.
+- **Tägliche Erinnerung:** Die installierte App erinnert einmal am Tag (Standard 16:30 an Schultagen), wenn das Kind noch nicht geübt hat. Verschickt wird per Web-Push über GitHub Actions, die Einrichtung steht in [`app/README.md`](app/README.md#tägliche-erinnerung-web-push).
 - **Tipptest:** Er ist bei der ersten Anmeldung Pflicht. Nachgetestet wird automatisch:
   - nach der ersten Woche
   - beim Wechsel in ein neues Modul

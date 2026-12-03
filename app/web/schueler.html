@@ -500,6 +500,64 @@ async function startPlace() {
   viewHome(r && r.error === 'aborted' ? `Der letzte Einstufungssprint wurde abgebrochen. Du startest in <span class="set">${S.esc(r.set_id)}</span>.` : 'Gerade ist keine Einstufung möglich.');
 }
 
+/* ---------- Tägliche Erinnerung (Web-Push) ----------
+   Standardmäßig an (Einstellung der Klasse). In der installierten App (Home-Bildschirm) fragt die Startseite
+   einmal nach der Erlaubnis; auf iPad/iPhone geht Push nur dort. Das Kind kann die Erinnerung ausschalten.
+   Nie auf gemeinsamen Geräten (Klassensatz): die Erinnerung gehört zum Kind, nicht zum Gerät. */
+const LS_PUSH_OFF = 'st-push-off', LS_PUSH_LATER = 'st-push-later';
+const standalone = () => { try { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; } catch (e) { return false; } };
+const pushable = () => !!(C.vapidPublicKey && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) && !shared();
+const remOn = () => !!(me && me.reminder && me.reminder.on);
+const b64u = s => { const t = s.replace(/-/g, '+').replace(/_/g, '/'); const b = atob(t + '='.repeat((4 - t.length % 4) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+let pushSynced = false;
+async function pushSubscribe() {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(C.vapidPublicKey) });
+  const j = sub.toJSON ? sub.toJSON() : sub;
+  const r = await rpc('student_push_save', { p_token: token, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  return !!(r && r.ok);
+}
+async function pushUnsubscribe() {
+  const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+  if (!sub) return;
+  try { await rpc('student_push_delete', { p_token: token, p_endpoint: sub.endpoint }); } catch (e) {}
+  try { await sub.unsubscribe(); } catch (e) {}
+}
+async function pushEnable() {
+  ls.del(LS_PUSH_OFF);
+  let perm = Notification.permission;
+  if (perm === 'default') perm = await Notification.requestPermission();
+  if (perm !== 'granted') return viewHome('Benachrichtigungen sind nicht erlaubt. Du kannst sie in den Einstellungen deines Geräts für Sattelfest einschalten.');
+  try { await pushSubscribe(); viewHome(`<b>Erinnerung ist an.</b> Sattelfest erinnert dich um ${S.esc(me.reminder.time)} Uhr, wenn du noch nicht geübt hast.`); }
+  catch (e) { viewHome('Die Erinnerung konnte nicht eingerichtet werden. Versuche es später noch einmal.'); }
+}
+// Karte auf der Startseite: einmal nach der Erlaubnis fragen (installierte App, Erlaubnis noch offen)
+function pushCard() {
+  if (!pushable() || !remOn() || !standalone() || Notification.permission !== 'default' || ls.get(LS_PUSH_OFF, false) || ls.get(LS_PUSH_LATER, '') === me.today) return '';
+  return `<div class="card" id="pushcard" style="border:2px solid var(--teal)"><b>Tägliche Erinnerung um ${S.esc(me.reminder.time)} Uhr</b><br>
+    <span class="muted">Sattelfest erinnert dich ${me.reminder.weekend ? 'jeden Tag' : 'an Schultagen'}, wenn du an dem Tag noch nicht geübt hast. Einmal am Tag, mehr nicht.</span>
+    <button class="big" id="pushyes">Erinnerungen erlauben</button><button class="link" id="pushlater">Später</button></div>`;
+}
+// Zeile unten auf der Startseite: Zustand und Ein/Aus
+function pushLine() {
+  if (!remOn() || shared()) return '';
+  if (!pushable()) return '';
+  const perm = Notification.permission, t = S.esc(me.reminder.time);
+  if (perm === 'denied') return `<p class="muted small" id="pushline">Erinnerungen sind in den Einstellungen deines Geräts blockiert.</p>`;
+  if (perm === 'granted' && !ls.get(LS_PUSH_OFF, false)) return `<p class="muted small" id="pushline">Erinnerung täglich um ${t} Uhr · <button class="link" id="pushoff" style="padding:0;min-height:0">ausschalten</button></p>`;
+  if (!standalone() && perm === 'default') return `<p class="muted small" id="pushline">Tipp: Füge Sattelfest zum Home-Bildschirm hinzu, dann kann dich die App täglich erinnern.</p>`;
+  return `<p class="muted small" id="pushline">Erinnerungen sind aus · <button class="link" id="pushon" style="padding:0;min-height:0">einschalten</button></p>`;
+}
+function bindPush() {
+  const y = $('#pushyes'); if (y) y.onclick = pushEnable;
+  const l = $('#pushlater'); if (l) l.onclick = () => { ls.set(LS_PUSH_LATER, me.today); viewHome(); };
+  const off = $('#pushoff'); if (off) off.onclick = async () => { ls.set(LS_PUSH_OFF, true); await pushUnsubscribe(); viewHome('Erinnerungen sind aus. Du kannst sie unten wieder einschalten.'); };
+  const on = $('#pushon'); if (on) on.onclick = pushEnable;
+  // Erlaubnis schon da: Gerät beim Server aktuell halten (Push-Adressen können sich ändern)
+  if (!pushSynced && pushable() && remOn() && Notification.permission === 'granted' && !ls.get(LS_PUSH_OFF, false)) { pushSynced = true; pushSubscribe().catch(() => {}); }
+}
+
 function viewHome(note) {
   stopAll();
   const goal = S.goalApp(me), app_rows = (me.recent || []).filter(r => r.medium === 'app').slice(-15);
@@ -507,6 +565,7 @@ function viewHome(note) {
   app.innerHTML = `<div class="top"><div><b>Hallo ${S.esc(me.code)}</b><br><small>${S.esc(me.class)}</small></div><button class="link" id="out" style="color:#fff">${shared() ? 'Fertig · Abmelden' : 'Abmelden'}</button></div>
   <div class="body">
     ${note ? `<div class="card" style="border-color:var(--teal)">${note}</div>` : ''}
+    ${pushCard()}
     <div class="card">
       <div class="muted">Dein Satz</div>
       <h1><span class="set">${S.esc(me.set)}</span> ${S.esc(S.setName(me.set))}</h1>
@@ -520,6 +579,7 @@ function viewHome(note) {
     <button class="big sec" id="learn">Satz üben · ohne Zeit</button>`}
     <div class="card"><div class="muted" style="margin-bottom:6px">Deine letzten Sprints in der App</div>${chart(app_rows, goal)}</div>
     ${me.tap_rate ? '<button class="link" id="tipp">Tipptest wiederholen</button>' : ''}
+    ${pushLine()}
     ${pend ? `<p class="muted">${pend} Ergebnis(se) warten auf die Verbindung und werden später gesendet.</p>` : ''}
   </div>`;
   const go = $('#go'); if (go) go.onclick = () => countdown(() => viewSprint(null));
@@ -532,6 +592,7 @@ function viewHome(note) {
   const lb = $('#learn'); if (lb) lb.onclick = viewPractice;
   const t = $('#tipp'); if (t) t.onclick = () => countdown(viewTipp);
   $('#out').onclick = () => logout(false);
+  bindPush();
 }
 
 function countdown(next) {
@@ -742,6 +803,8 @@ function viewTipp() {
 }
 
 window.addEventListener('online', () => { if (token) flushPending(); });
+// Service Worker für Erinnerungen (zeigt Push-Nachrichten an; speichert keine Seiten zwischen)
+if ('serviceWorker' in navigator && C.vapidPublicKey) navigator.serviceWorker.register('sw.js').catch(() => {});
 start();
 }
 </script>

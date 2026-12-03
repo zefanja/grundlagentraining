@@ -27,7 +27,7 @@ class B { constructor(t) { this.t = t; this.f = []; this.op = 'select'; this.p =
 const blobs = []; let printed = 0;
 const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/lehrer.html#verwalten', pretendToBeVisual: true, beforeParse(w) {
   w.__fake = { auth: { getSession: async () => ({ data: { session: { user: { id: 't' } } } }), signOut: async () => {} }, from: (t) => new B(t),
-    rpc: (fn, a) => { sent.push(JSON.stringify({ rpc: fn, a })); return Promise.resolve({ data: fn === 'teacher_new_pin' ? { pin: String(10000000 + id++) } : [], error: null }); } };
+    rpc: (fn, a) => { if (fn !== 'teacher_reminder_info') sent.push(JSON.stringify({ rpc: fn, a })); /* reine Leseabfrage der Verwaltungsseite zählt nicht */ return Promise.resolve({ data: fn === 'teacher_new_pin' ? { pin: String(10000000 + id++) } : [], error: null }); } };
   w.DecompressionStream = globalThis.DecompressionStream; w.Response = globalThis.Response; w.TextDecoder = globalThis.TextDecoder;
   w.ResizeObserver = class { observe() {} disconnect() {} };
   w.print = () => printed++;

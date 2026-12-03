@@ -569,6 +569,42 @@ async function loadFakten() {
   $('#hm').innerHTML = Object.keys(fam).length ? h : '<div class="empty">Noch keine App-Antworten in diesem Zeitraum.</div>';
   $('#worst').innerHTML = worst.length ? `<h3>Schwächste Familien der Klasse</h3><table><thead><tr><th>Familie</th><th>Satz</th><th class="num">Antworten</th><th class="num">Fehler</th><th class="num">typ. Zeit</th></tr></thead><tbody>${worst.map(f => `<tr><td>${label(f)}</td><td class="set">${esc(f.set || '')}</td><td class="num">${f.n}</td><td class="num">${Math.round(f.rate * 100)} %</td><td class="num">${(f.ms / 1000).toFixed(1).replace('.', ',')} s</td></tr>`).join('')}</tbody></table><p class="muted small">Gut für die Ausbau-Minute: diese Familien gemeinsam im Chor wiederholen.</p>` : '';
 }
+// Tägliche Erinnerung (Web-Push): Einstellungen der Klasse und einmalige Einrichtung für die Schule
+function reminderPanel(c) {
+  const ready = !!C.vapidPublicKey;
+  return `<div class="panel" style="margin:0 0 20px" id="rempanel"><h3>Tägliche Erinnerung</h3>
+    <p class="muted small">Kinder, die Sattelfest auf ihrem eigenen Gerät zum Home-Bildschirm hinzugefügt und Benachrichtigungen erlaubt haben, bekommen einmal am Tag eine Erinnerung, wenn sie an dem Tag noch nichts geübt haben. Beim ersten Öffnen der installierten App fragt sie danach. Auf geteilten Geräten (Klassensatz) gibt es keine Erinnerungen.</p>
+    <div class="bar"><label class="small"><input type="checkbox" data-act="rem-on" data-cid="${esc(c.id)}"${c.reminders !== false ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Erinnerung an</label>
+      <label class="small">Uhrzeit <input type="time" data-act="rem-time" data-cid="${esc(c.id)}" value="${esc(String(c.reminder_time || '16:30').slice(0, 5))}" min="06:00" max="21:00" aria-label="Uhrzeit der Erinnerung"></label>
+      <label class="small"><input type="checkbox" data-act="rem-weekend" data-cid="${esc(c.id)}"${c.reminder_weekend ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> auch am Wochenende</label></div>
+    <p class="small" id="remcount">${ready ? '' : '<span class="chip">Noch nicht eingerichtet</span> '}</p>
+    <details class="tbl"${ready ? '' : ' open'}><summary>Einrichtung (einmalig für die Schule)</summary>
+      <ol class="small" style="padding-left:18px">
+        <li>Schlüsselpaar erzeugen (nur in diesem Browser, wird nirgends gespeichert): <button class="sm" data-act="rem-keys">Schlüsselpaar erzeugen</button></li>
+        <li>Geheimwort für den Absender: <button class="sm" data-act="rem-secret">anzeigen</button></li>
+        <li>Auf GitHub im Repository unter <b>Settings → Secrets and variables → Actions</b> drei Secrets anlegen: <code>VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code>, <code>REMINDER_SECRET</code>. <code>SUPABASE_URL</code> und <code>SUPABASE_ANON_KEY</code> sind schon da.</li>
+        <li>Die Seite neu veröffentlichen (unter <b>Actions → CI → Run workflow</b> oder mit dem nächsten Merge). Danach steht der öffentliche Schlüssel in der App, und der Ablauf <b>Erinnerungen</b> verschickt alle 30 Minuten die fälligen Nachrichten.</li>
+      </ol>
+      <div id="remkeys"></div>
+      <p class="muted small">Schlüssel in dieser App: ${ready ? '<b>vorhanden</b>' : '<b>fehlt</b> (Schritt 3 und 4)'}. Den privaten Schlüssel nur bei GitHub eintragen, nirgends sonst. Ein neues Schlüsselpaar macht alle bisherigen Anmeldungen ungültig; die Kinder werden dann beim nächsten Öffnen neu angemeldet.</p>
+    </details></div>`;
+}
+async function loadReminderInfo(c) {
+  try {
+    const r = await q(sb.rpc('teacher_reminder_info', { p_class: c.id }), 'Erinnerung');
+    reminderSecret = r && r.secret;
+    const el = $('#remcount'); if (!el || cls() !== c) return;
+    el.innerHTML += `${r.students} von ${students.length} Kindern haben ein Gerät für Erinnerungen angemeldet.`;
+  } catch (e) {}
+}
+let reminderSecret = null;
+async function makeVapidKeys() {
+  const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']);
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', k.publicKey)), jwk = await crypto.subtle.exportKey('jwk', k.privateKey);
+  const b64u = a => btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return { pub: b64u(raw), priv: jwk.d };
+}
+const keyBox = (label, v) => `<label class="small" style="display:block;margin-top:8px">${esc(label)}<input type="text" readonly value="${esc(v)}" style="width:100%;font-family:ui-monospace,monospace;font-size:12px" onclick="this.select()"></label>`;
 function viewVerwalten() {
   const c = cls();
   const clsRows = classes.map(k => `<tr><td><input type="text" data-act="rencls" data-cid="${esc(k.id)}" value="${esc(k.name)}" aria-label="Klassenname"></td><td><label class="small" style="white-space:nowrap"><input type="checkbox" data-act="paper" data-cid="${esc(k.id)}"${k.paper ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Papier</label></td><td><button class="sm warn" data-act="delcls" data-cid="${esc(k.id)}">Löschen</button></td></tr>`).join('');
@@ -587,6 +623,7 @@ function viewVerwalten() {
     ${(c.schedule || []).length ? `<table style="width:auto"><tbody>${(c.schedule || []).map((e, i) => `<tr><td>${esc(DOW[e.dow] || '?')}</td><td class="num">${esc(e.start)}</td><td class="num">${esc(e.min)} min</td><td><button class="sm warn" data-act="delsched" data-i="${i}" aria-label="Zeit entfernen">✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="small">Noch keine festen Zeiten.</p>'}
     <div class="bar" style="margin:10px 0 0"><select id="s-dow" aria-label="Wochentag">${[1, 2, 3, 4, 5].map(d => `<option value="${d}">${DOW[d]}</option>`).join('')}</select><input type="time" id="s-start" value="07:50" aria-label="Beginn"><input type="number" id="s-min" value="15" min="1" max="90" aria-label="Dauer in Minuten"><span class="small muted">min</span><button data-act="addsched">Zeit hinzufügen</button></div>
   </div>
+  ${reminderPanel(c)}
   <div class="bar"><button class="pri" data-act="pins-missing">PINs für alle ohne PIN erzeugen</button><button data-act="pins-all">Alle PINs neu erzeugen</button><button data-act="cards" ${Object.keys(pins).length ? '' : 'disabled'}>Zugangskarten drucken (${students.filter(s => pins[s.id]).length})</button></div>
   <div class="scroll"><table id="stutab"><thead><tr><th>Kürzel</th><th>Gr.</th>${P() ? '<th class="num">Schreib&shy;tempo</th>' : ''}<th class="num">Tipp&shy;tempo</th>${P() ? '<th class="num">Ziel Papier</th>' : ''}<th class="num">Ziel App</th><th>Satz</th><th>Stufe</th><th title="Zählende Sprints ohne Unterricht (Pilot)">Wertungs&shy;sprints</th><th>PIN</th><th></th></tr></thead><tbody>${stu}</tbody></table></div>
   <p class="muted small">${P() ? 'Schreib- und Tipptempo' : 'Tipptempo'} in Ziffern pro Minute. Das Tipptempo misst die App beim Tipptest selbst. Ziele leer lassen = automatisch.<br><b>Wertungssprints</b> (Pilot): Das Kind kann ohne Unterricht 1 oder 2 Sprints pro Tag machen, die zählen, mit mindestens 3 Stunden Abstand (auch zu einem Unterrichtssprint). Der Versuch ist mit dem Start verbraucht, auch bei Abbruch. Sie zählen für Stufe und Satz, aber nicht als Kontrolle.</p>
@@ -818,7 +855,7 @@ function render() {
   renderHeader();
   const main = $('#main');
   if (chartRO) { chartRO.disconnect(); chartRO = null; }
-  if (ui.view === 'verwalten') main.innerHTML = viewVerwalten();
+  if (ui.view === 'verwalten') { main.innerHTML = viewVerwalten(); if (cls()) loadReminderInfo(cls()); }
   else if (!cls()) main.innerHTML = emptyState();
   else if (ui.view === 'klasse') main.innerHTML = viewKlasse();
   else if (ui.view === 'fakten') { main.innerHTML = viewFakten(); loadFakten(); }
@@ -854,6 +891,12 @@ function bind() {
         const el = $('#import'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' });
       } catch (err) { t.value = ''; toast(err.message || 'Datei konnte nicht gelesen werden'); }
       return;
+    }
+    if (['rem-on', 'rem-time', 'rem-weekend'].includes(t.dataset.act)) {
+      const k = classes.find(x => x.id === t.dataset.cid); if (!k) return;
+      const patch = t.dataset.act === 'rem-on' ? { reminders: t.checked } : t.dataset.act === 'rem-weekend' ? { reminder_weekend: t.checked } : { reminder_time: t.value || '16:30' };
+      if (patch.reminder_time && (patch.reminder_time < '06:00' || patch.reminder_time > '21:00')) { toast('Uhrzeit zwischen 06:00 und 21:00'); t.value = String(k.reminder_time || '16:30').slice(0, 5); return; }
+      await q(sb.from('classes').update(patch).eq('id', k.id), 'Erinnerung'); Object.assign(k, patch); toast('Erinnerung gespeichert'); return;
     }
     if (t.dataset.act === 'paper') { const k = classes.find(x => x.id === t.dataset.cid); if (k) { k.paper = t.checked; await q(sb.from('classes').update({ paper: k.paper }).eq('id', k.id), 'Klasse'); render(); toast(k.name + ': Papier ' + (k.paper ? 'eingeschaltet' : 'ausgeblendet')); } return; }
     if (t.dataset.act === 'rencls') { const k = classes.find(x => x.id === t.dataset.cid); if (k && t.value.trim()) { k.name = t.value.trim(); await q(sb.from('classes').update({ name: k.name }).eq('id', k.id), 'Klasse'); renderHeader(); } return; }
@@ -983,6 +1026,8 @@ function bind() {
       else if (act === 'roster-close') { if (await ask('Zuordnungsliste gesichert? Danach sind die Namen aus dieser Seite gelöscht.', 'Ja, gesichert')) { roster = null; render(); } }
       else if (act === 'cards') printCards();
       else if (act === 'csv') csvExport();
+      else if (act === 'rem-keys') { try { const k = await makeVapidKeys(); $('#remkeys').innerHTML = keyBox('VAPID_PUBLIC_KEY (öffentlich)', k.pub) + keyBox('VAPID_PRIVATE_KEY (geheim, nur bei GitHub eintragen)', k.priv); } catch (e) { toast('Schlüssel konnten nicht erzeugt werden (Browser zu alt?)'); } }
+      else if (act === 'rem-secret') { if (!reminderSecret && cls()) await loadReminderInfo(cls()); if (reminderSecret) $('#remkeys').insertAdjacentHTML('beforeend', keyBox('REMINDER_SECRET', reminderSecret)); else toast('Geheimwort nicht verfügbar: Ist schema.sql aktuell?'); }
     } catch (err) { /* Status zeigt den Fehler */ }
   });
 }
