@@ -1,0 +1,7 @@
+{
+  "name": "sattelfest-scripts",
+  "private": true,
+  "type": "module",
+  "description": "Hilfsskripte: GitHub-Pages-Build und tägliche Erinnerungen (Web-Push)",
+  "dependencies": { "web-push": "3.6.7" }
+}

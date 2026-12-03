@@ -141,6 +141,23 @@ Für einzelne Kinder, die die App schon nutzen, ohne dass es eine gemeinsame Üb
 - **Wechselnde Kinder:** Einmal pro Gerät `schueler.html#geraet=gemeinsam` öffnen. Dann wird nichts gespeichert, das Kind meldet sich per Karte an und ist nach „Fertig“ (oder 3 Minuten ohne Aktivität) wieder abgemeldet. Zurück mit `#geraet=persoenlich`.
 - Die Kamera-Anmeldung braucht HTTPS und einen Browser mit Kamerazugriff.
 
+## Tägliche Erinnerung (Web-Push)
+
+Kinder bekommen einmal am Tag eine Erinnerung, wenn sie an dem Tag noch nichts geübt haben (der Tipptest zählt nicht als Üben). Standard sind **16:30 Uhr an Schultagen**. Die Lehrkraft stellt das pro Klasse unter **Verwalten → Tägliche Erinnerung** ein: an/aus, Uhrzeit (06:00–21:00), auch am Wochenende. Dort steht auch, wie viele Kinder ein Gerät angemeldet haben.
+
+- **Erlaubnis:** Die Erinnerung ist automatisch eingeschaltet. Die installierte App (Home-Bildschirm) fragt beim Öffnen einmal nach der Erlaubnis. Auf iPad und iPhone geht Web-Push nur in der installierten App (ab iOS/iPadOS 16.4); im normalen Browser-Tab zeigt die App einen Hinweis. Das Kind kann die Erinnerung auf der Startseite aus- und wieder einschalten.
+- **Geteilte Geräte:** Auf geteilten Geräten (`#geraet=gemeinsam`) gibt es keine Erinnerungen.
+- **Absender:** Der Ablauf `.github/workflows/reminders.yml` läuft alle 30 Minuten zwischen etwa 5 und 22 Uhr. Die Datenbank (`reminder_targets`) entscheidet, wer fällig ist: Uhrzeit der Klasse erreicht, bis 3 Stunden danach, höchstens einmal pro Tag. GitHub startet geplante Läufe oft einige Minuten später. In öffentlichen Repositories pausiert GitHub geplante Läufe nach 60 Tagen ohne Änderungen am Repository; dann unter **Actions → Erinnerungen** wieder einschalten.
+- **Nachricht:** Sie enthält nur einen neutralen Text („Zeit für deinen Sprint! Eine Minute reicht.“), keine Namen oder Ergebnisse. Sie läuft über den Push-Dienst des Geräts (Apple, Google, Mozilla).
+
+**Einrichtung (einmalig):**
+1. Lehrer-App → Verwalten → Tägliche Erinnerung → **Einrichtung**: „Schlüsselpaar erzeugen“ und „Geheimwort anzeigen“. Die Schlüssel entstehen nur im Browser.
+2. Auf GitHub unter **Settings → Secrets and variables → Actions** drei Secrets anlegen: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `REMINDER_SECRET`. Optional die Variable `VAPID_SUBJECT` (`mailto:…` oder `https://…` als Kontakt für die Push-Dienste).
+3. Die Seite neu veröffentlichen (**Actions → CI → Run workflow** auf `main`), damit der öffentliche Schlüssel in `config.js` steht.
+4. `supabase/schema.sql` einmal neu ausführen, falls noch nicht geschehen.
+
+Eigener Server: `vapidPublicKey` in `config.js` eintragen und `app/scripts/send-reminders.mjs` regelmäßig mit denselben Umgebungsvariablen starten (z. B. per cron alle 30 Minuten, vorher `npm ci` in `app/scripts`).
+
 ## Papier und App vergleichen
 
 Die beiden Werte werden **nicht direkt verglichen**. Jedes Kind hat zwei Ziele:

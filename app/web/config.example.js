@@ -6,5 +6,7 @@ window.SPRINT_CONFIG = {
   supabaseUrl: 'https://DEIN-PROJEKT.supabase.co',
   supabaseAnonKey: 'sb_publishable_…',
   // Optional: feste Adresse der Schüler-App für die QR-Codes auf den Zugangskarten
-  schuelerUrl: ''
+  schuelerUrl: '',
+  // Optional: öffentlicher Schlüssel für die täglichen Erinnerungen (Web-Push), siehe README „Erinnerungen einrichten“
+  vapidPublicKey: ''
 };

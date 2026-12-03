@@ -406,6 +406,7 @@ begin
     'today', local_today(),
     'window_open', class_window_open(c.id),
     'solo', _solo_info(s.id),
+    'reminder', json_build_object('on', c.reminders, 'time', to_char(c.reminder_time, 'HH24:MI'), 'weekend', c.reminder_weekend),
     'place', _place_open(s.id),
     'mem', (select coalesce(json_agg(json_build_array(m.fact, round(m.stability::numeric, 2), m.last_review, m.due)), '[]'::json)
               from fact_memory m where m.student_id = s.id),
@@ -883,6 +884,117 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
+-- Erinnerungen (Web-Push): täglich zur eingestellten Zeit, nur wer heute noch nicht geübt hat.
+-- Push-Adressen der Geräte liegen in push_subs (kein direkter Zugriff, nur über Funktionen).
+-- Der Absender (GitHub Actions, app/scripts/send-reminders.mjs) holt die fälligen Geräte mit
+-- reminder_targets(geheimwort). Das Geheimwort steht in push_config und wird beim ersten Ausführen erzeugt.
+-- ---------------------------------------------------------------------
+alter table public.classes add column if not exists reminders boolean not null default true;
+alter table public.classes add column if not exists reminder_time time not null default '16:30';
+alter table public.classes add column if not exists reminder_weekend boolean not null default false;
+alter table public.classes drop constraint if exists classes_reminder_time_check;
+alter table public.classes add constraint classes_reminder_time_check check (reminder_time between '06:00' and '21:00');
+alter table public.students add column if not exists reminded_on date;
+
+create table if not exists public.push_subs (
+  endpoint   text primary key check (length(endpoint) <= 1000 and endpoint like 'https://%'),
+  student_id uuid not null references public.students(id) on delete cascade,
+  p256dh     text not null check (length(p256dh) <= 200),
+  auth       text not null check (length(auth) <= 100),
+  created_at timestamptz not null default now(),
+  last_sent  timestamptz,
+  fails      int not null default 0
+);
+create index if not exists push_subs_student on public.push_subs(student_id);
+create table if not exists public.push_config (
+  id            int primary key default 1 check (id = 1),
+  sender_secret text not null default encode(extensions.gen_random_bytes(24), 'hex')
+);
+insert into public.push_config(id) values (1) on conflict (id) do nothing;
+alter table public.push_subs   enable row level security;
+alter table public.push_config enable row level security;
+
+-- Gerät für Erinnerungen anmelden (oder einem anderen Kind zuordnen, wenn das Gerät wechselt); höchstens 5 Geräte pro Kind
+create or replace function public.student_push_save(p_token text, p_endpoint text, p_p256dh text, p_auth text)
+returns json language plpgsql security definer set search_path = public as $$
+declare sid uuid := _sid(p_token);
+begin
+  if sid is null then return json_build_object('error', 'session'); end if;
+  if p_endpoint is null or p_endpoint !~ '^https://' or length(p_endpoint) > 1000
+     or coalesce(length(p_p256dh), 0) not between 20 and 200 or coalesce(length(p_auth), 0) not between 8 and 100 then
+    return json_build_object('error', 'invalid');
+  end if;
+  insert into push_subs(endpoint, student_id, p256dh, auth) values (p_endpoint, sid, p_p256dh, p_auth)
+  on conflict (endpoint) do update set student_id = excluded.student_id, p256dh = excluded.p256dh, auth = excluded.auth, fails = 0;
+  delete from push_subs where student_id = sid and endpoint not in
+    (select endpoint from push_subs where student_id = sid order by created_at desc limit 5);
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function public.student_push_delete(p_token text, p_endpoint text)
+returns json language plpgsql security definer set search_path = public as $$
+declare sid uuid := _sid(p_token);
+begin
+  if sid is null then return json_build_object('error', 'session'); end if;
+  delete from push_subs where student_id = sid and endpoint = p_endpoint;
+  return json_build_object('ok', true);
+end $$;
+
+-- Fällige Geräte: Klasse mit Erinnerung, Wochentag passt, Uhrzeit erreicht (bis 3 Stunden danach),
+-- heute noch nicht erinnert, heute noch nichts geübt (außer Tipptest). Markiert die Kinder als erinnert.
+create or replace function public.reminder_targets(p_secret text, p_now timestamptz default now())
+returns json language plpgsql security definer set search_path = public as $$
+declare loc timestamp := p_now at time zone 'Europe/Berlin'; dd date := loc::date; tt time := loc::time;
+        dow int := extract(isodow from loc)::int; r json;
+begin
+  if p_secret is null or p_secret is distinct from (select sender_secret from push_config where id = 1) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  with due as (
+    select s.id from students s join classes c on c.id = s.class_id
+     where c.reminders and (c.reminder_weekend or dow <= 5)
+       and tt >= c.reminder_time and tt - c.reminder_time < interval '3 hours'   -- Abstand statt Endzeit (kein Überlauf über Mitternacht)
+       and (s.reminded_on is null or s.reminded_on < dd)
+       and exists (select 1 from push_subs p where p.student_id = s.id)
+       and not exists (select 1 from sprints x where x.student_id = s.id and x.d = dd and x.mode <> 'tipp')
+     for update of s skip locked
+  ), upd as (
+    update students st set reminded_on = dd where st.id in (select id from due) returning st.id
+  )
+  select coalesce(json_agg(json_build_object('endpoint', p.endpoint, 'p256dh', p.p256dh, 'auth', p.auth)), '[]'::json) into r
+    from push_subs p where p.student_id in (select id from upd);
+  return r;
+end $$;
+
+-- Ergebnis des Versands: 404/410 = Gerät abgemeldet (löschen), andere Fehler zählen (ab 5 löschen)
+create or replace function public.reminder_result(p_secret text, p_endpoint text, p_status int)
+returns json language plpgsql security definer set search_path = public as $$
+begin
+  if p_secret is null or p_secret is distinct from (select sender_secret from push_config where id = 1) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if p_status in (404, 410) then delete from push_subs where endpoint = p_endpoint;
+  elsif p_status >= 400 then
+    update push_subs set fails = fails + 1 where endpoint = p_endpoint;
+    delete from push_subs where endpoint = p_endpoint and fails >= 5;
+  else update push_subs set last_sent = now(), fails = 0 where endpoint = p_endpoint;
+  end if;
+  return json_build_object('ok', true);
+end $$;
+
+-- Für die Lehrkraft: Geheimwort für den Absender und wie viele Kinder der Klasse ein Gerät angemeldet haben
+create or replace function public.teacher_reminder_info(p_class uuid)
+returns json language plpgsql stable security definer set search_path = public as $$
+begin
+  if not exists (select 1 from classes where id = p_class and teacher = auth.uid()) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return json_build_object(
+    'secret', (select sender_secret from push_config where id = 1),
+    'students', (select count(distinct p.student_id) from push_subs p join students s on s.id = p.student_id where s.class_id = p_class));
+end $$;
+
+-- ---------------------------------------------------------------------
 -- Rechte
 -- ---------------------------------------------------------------------
 revoke all on function public._sid(text) from public, anon, authenticated;
@@ -934,6 +1046,17 @@ grant execute on function public.teacher_demo_clear() to authenticated;
 revoke all on public.classes, public.students, public.student_secrets, public.sessions, public.sprints, public.attempts, public.app_secret, public.login_failures from anon;
 revoke all on public.student_secrets, public.sessions, public.app_secret, public.login_failures from authenticated;
 revoke all on public.solo_tickets from anon, authenticated;
+revoke all on public.push_subs, public.push_config from anon, authenticated;
+revoke all on function public.student_push_save(text,text,text,text) from public;
+revoke all on function public.student_push_delete(text,text) from public;
+grant execute on function public.student_push_save(text,text,text,text) to anon, authenticated;
+grant execute on function public.student_push_delete(text,text) to anon, authenticated;
+revoke all on function public.reminder_targets(text,timestamptz) from public;
+revoke all on function public.reminder_result(text,text,int) from public;
+grant execute on function public.reminder_targets(text,timestamptz) to anon;
+grant execute on function public.reminder_result(text,text,int) to anon;
+revoke all on function public.teacher_reminder_info(uuid) from public, anon;
+grant execute on function public.teacher_reminder_info(uuid) to authenticated;
 revoke all on public.fact_memory from anon;
 grant select on public.fact_memory to authenticated;
 grant select, insert, update, delete on public.classes, public.students, public.sprints to authenticated;

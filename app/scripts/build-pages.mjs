@@ -20,6 +20,8 @@ const fail = (msg) => { console.error(`::error::${msg}`); process.exit(1); };
 const url = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const key = (process.env.SUPABASE_ANON_KEY || '').trim();
 const schuelerUrl = (process.env.SCHUELER_URL || '').trim();
+const vapidPublicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();   // optional: Erinnerungen (Web-Push)
+if (vapidPublicKey && !/^[A-Za-z0-9_-]{80,100}$/.test(vapidPublicKey)) fail('VAPID_PUBLIC_KEY sieht nicht nach einem öffentlichen VAPID-Schlüssel aus (Base64url, etwa 87 Zeichen).');
 
 if (!url) fail('Secret SUPABASE_URL fehlt (Settings → Secrets and variables → Actions).');
 if (!key) fail('Secret SUPABASE_ANON_KEY fehlt (Settings → Secrets and variables → Actions).');
@@ -40,7 +42,7 @@ cpSync(src, out, { recursive: true });
 // config.example.js und eine evtl. lokale config.js nicht mitveröffentlichen
 for (const f of ['config.js', 'config.example.js']) rmSync(join(out, f), { force: true });
 
-const cfg = { supabaseUrl: origin, supabaseAnonKey: key, schuelerUrl };
+const cfg = { supabaseUrl: origin, supabaseAnonKey: key, schuelerUrl, vapidPublicKey };
 writeFileSync(join(out, 'config.js'),
   `/* Automatisch erzeugt beim Deployment auf GitHub Pages. */\nwindow.SPRINT_CONFIG = ${JSON.stringify(cfg, null, 2)};\n`);
 
