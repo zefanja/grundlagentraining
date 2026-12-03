@@ -1,6 +1,12 @@
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import fs from 'fs';
+// Feste Tageszeit für zeitabhängige Prüfungen (Wertungssprints: 3-Stunden-Abstand und „heute“ in Berlin).
+// Läuft der Test nachts oder früh morgens (GitHub rechnet in UTC), wird die Uhr auf 12:00 Berlin desselben Tages
+// gestellt. Die eingebettete Datenbank (PGlite) liest die Uhr über Date.now.
+{ const berlin = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date());
+  const h = +berlin.find(p => p.type === 'hour').value, m = +berlin.find(p => p.type === 'minute').value;
+  if (h < 9 || h >= 20) { const off = ((12 - h) * 60 - m) * 60e3, realNow = Date.now; Date.now = () => realNow() + off; console.log('Info: Uhr für den Test auf 12:00 Berlin gestellt'); } }
 const db = new PGlite({ extensions: { pgcrypto } });
 const T1='11111111-1111-1111-1111-111111111111', T2='22222222-2222-2222-2222-222222222222';
 await db.exec(`
