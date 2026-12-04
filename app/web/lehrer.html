@@ -278,7 +278,7 @@ async function fetchAll(builderFn) {
 const SPRINT_COLS = 'id,student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,skipped,goal,created_at';
 async function loadClasses() { classes = await q(sb.from('classes').select('*').order('created_at'), 'Klassen'); if (!classes.some(c => c.id === ui.cls)) ui.cls = classes[0] ? classes[0].id : null; }
 async function loadClass() {
-  students = []; sprints = []; factCache = {};
+  students = []; sprints = []; factCache = {}; uebenLast = null;
   if (!ui.cls) return;
   students = await q(sb.from('students').select('*').eq('class_id', ui.cls).order('code'), 'Kinder');
   const ids = students.map(s => s.id);
@@ -381,6 +381,57 @@ const maxSprintId = s => rowsOf(s.id).reduce((m, r) => Math.max(m, r.id || 0), s
 async function advanceStage(s) { await updateStudent(s, { stage: 2, since: today(), since_sprint: maxSprintId(s) }); }
 async function advanceSet(s) { const done = (s.done || []).concat([{ set: s.set_id, d: today(), checks: [] }]); await updateStudent(s, { done, set_id: S.nextSet(s.set_id), stage: 1, since: today(), since_sprint: maxSprintId(s) }); }
 
+/* ---------- Zuletzt aktiv ---------- */
+// Letzter Eintrag je Kind, egal welcher Art (Sprint, Üben, Tipptest, Einstufung, Papier).
+// „Üben ohne Zeit“ wird beim Laden der Klasse weggelassen: je Kind nur der neueste Eintrag, einmal pro Klasse nachgeladen.
+let uebenLast = null;
+async function loadUebenLast() {
+  if (uebenLast) return;
+  const cid = ui.cls, list = students.slice();
+  try {
+    const res = await Promise.all(list.map(s => sb.from('sprints').select('student_id,d,created_at,medium,mode').eq('student_id', s.id).eq('mode', 'ueben').order('d', { ascending: false }).order('created_at', { ascending: false }).limit(1)));
+    if (cid !== ui.cls) return;
+    const m = new Map(); res.forEach((r, i) => { if (!r.error && r.data && r.data[0]) m.set(list[i].id, r.data[0]); });
+    uebenLast = m;
+  } catch (e) { uebenLast = new Map(); }
+  if (ui.view === 'klasse' || ui.view === 'schueler') refreshActivity();
+}
+const actWhat = r => r.medium === 'papier' ? 'Papier' + (r.kind === 'K' ? ' (Kontrolle)' : '') : r.mode === 'ueben' ? 'Üben ohne Zeit' : r.mode === 'tipp' ? 'Tipptest' : r.mode === 'einstufung' ? 'Einstufung' : r.solo ? 'Wertungssprint' : r.in_class ? 'Sprint im Unterricht' : 'Sprint zu Hause';
+// Papierwerte trägt die Lehrkraft ein: dort zählt nur das Datum, nicht die Uhrzeit des Eintragens.
+const actKey = r => r.d + (r.medium === 'app' ? String(r.created_at || '') : '');
+function lastActivity(s) {
+  const rows = rowsOf(s.id), u = uebenLast && uebenLast.get(s.id);
+  let last = null; rows.forEach(r => { if (!last || actKey(r) >= actKey(last)) last = r; });
+  if (u && (!last || actKey(u) > actKey(last))) last = u;
+  return last ? { r: last, age: dnum(today()) - dnum(last.d), what: actWhat(last) } : null;
+}
+function actTime(r) {
+  if (r.medium !== 'app' || !r.created_at) return '';
+  const t = new Date(r.created_at); return isNaN(t) ? '' : t.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+}
+const actAge = a => a.age <= 0 ? 'heute' + (actTime(a.r) ? ' ' + actTime(a.r) : '') : a.age === 1 ? 'gestern' : 'vor ' + a.age + ' Tagen';
+function actCell(s) {
+  const a = lastActivity(s);
+  if (!a) return uebenLast ? '<span class="chip bad">noch nie</span>' : '<span class="muted small">…</span>';
+  const tip = fmt(a.r.d) + (actTime(a.r) ? ' ' + actTime(a.r) : '') + ' · ' + a.what + ' · ' + a.r.set_id;
+  return `<span class="chip ${a.age <= 0 ? 'ok' : a.age >= 7 ? 'bad' : 'info'}" title="${esc(tip)}">${esc(actAge(a))}</span>`;
+}
+function activityPanel() {
+  const items = students.map(s => ({ s, a: lastActivity(s) }));
+  const grp = [['heute', i => i.a && i.a.age <= 0], ['gestern bis vor 6 Tagen', i => i.a && i.a.age >= 1 && i.a.age < 7], ['seit 7 Tagen und länger nicht', i => i.a && i.a.age >= 7], ['noch nie', i => !i.a]];
+  const tile = (n, l) => `<div class="tile"><div class="n">${esc(String(n))}</div><div class="l">${esc(l)}</div></div>`;
+  // am längsten nicht aktiv zuerst, „noch nie“ ganz oben
+  const sorted = items.slice().sort((x, y) => (!x.a || !y.a ? !!x.a - !!y.a : actKey(x.a.r).localeCompare(actKey(y.a.r))) || x.s.code.localeCompare(y.s.code));
+  const rows = sorted.map(({ s, a }) => `<tr><td class="code"><a href="#schueler" data-act="stu" data-sid="${esc(s.id)}">${esc(s.code)}</a></td><td>${actCell(s)}</td><td>${a ? fmt(a.r.d) + (actTime(a.r) ? ' · ' + esc(actTime(a.r)) : '') : '–'}</td><td>${a ? esc(a.what) : '–'}</td><td class="set">${a ? esc(a.r.set_id) : ''}</td></tr>`).join('');
+  return `<div class="tiles">${grp.map(([l, f]) => tile(uebenLast || l !== 'noch nie' ? items.filter(f).length : '…', l === 'heute' ? 'heute aktiv' : l)).join('')}</div>
+    <details class="tbl"><summary>Alle Kinder nach letzter Aktivität (am längsten nicht aktiv zuerst)</summary><div class="scroll"><table><thead><tr><th>Kürzel</th><th>Zuletzt aktiv</th><th>Datum</th><th>Was</th><th>Satz</th></tr></thead><tbody>${rows}</tbody></table></div></details>
+    <p class="muted small">Zählt jeder Eintrag in der App (Sprint, Üben ohne Zeit, Tipptest, Einstufung)${P() ? ' und jeder Papierwert' : ''}. Uhrzeit nur bei App-Einträgen.</p>`;
+}
+function refreshActivity() {
+  const p = $('#actpanel'); if (p) p.innerHTML = '<h3>Zuletzt aktiv</h3>' + activityPanel();
+  document.querySelectorAll('.lastact[data-sid]').forEach(td => { const s = stuById(td.dataset.sid); if (s) td.innerHTML = actCell(s); });
+}
+
 /* ---------- Kopf ---------- */
 function renderHeader() {
   const sel = $('#f-cls');
@@ -452,9 +503,9 @@ function viewKlasse() {
   const counts = {}; students.forEach(s => counts[s.set_id] = (counts[s.set_id] || 0) + 1);
   const mx = Math.max(...Object.values(counts));
   const bars = S.IDS.filter(id => counts[id]).map(id => `<div class="rowbar"><span class="set">${id}</span><div><div class="b" style="width:${counts[id] / mx * 100}%" title="${esc(S.setName(id))}"></div></div><span class="num">${counts[id]}</span></div>`).join('');
-  const rows = list.map(({ s, st }) => `<tr><td class="code"><a href="#schueler" data-act="stu" data-sid="${esc(s.id)}">${esc(s.code)}</a></td><td>${esc(s.grp)}</td><td><span class="set">${esc(s.set_id)}</span> <span class="muted small">${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'}</span></td><td class="num">${st.days}</td>${P() ? `<td class="num">${st.lastP ? st.lastP.correct + ' / ' + st.gP : '– / ' + st.gP}</td>` : ''}<td class="num app">${st.lastA ? (st.lastA.solo ? '◇ ' : '') + st.lastA.correct + ' / ' + st.gA : '–'}</td><td class="num">${st.home7}</td><td>${hints(s, st, true)}</td></tr>`).join('');
-  return classDeviation() + `<div class="grid2" style="margin-bottom:24px"><div class="panel"><h3>Kinder pro Satz</h3>${bars}</div><div class="panel"><h3>So liest du die Tabelle</h3><p class="small">„Tage“ zählt seit Beginn des aktuellen Satzes bzw. der Stufe. ${P() ? 'Papier und App stehen getrennt, jeweils letzter Wert / Ziel. Für das Kriterium zählen nur Papier und App-Sprints im Unterrichtsfenster.' : 'App: letzter Unterrichtssprint / Ziel. Für das Kriterium zählen nur App-Sprints im Unterrichtsfenster.'}${students.some(x => x.solo_per_day) ? ' Bei Kindern mit Wertungssprints (◇) zählen auch diese, aber nicht als Kontrolle.' : ''} „Geübt 7 T.“ = freiwillige App-Sprints außerhalb des Unterrichts in den letzten 7 Tagen.</p><button data-act="csv">Klasse als CSV exportieren</button></div></div>
-  <div class="scroll"><table><thead><tr><th>Kürzel</th><th>Gr.</th><th>Satz · Stufe</th><th class="num">Tage</th>${P() ? '<th class="num">Papier</th>' : ''}<th class="num">App (Unterricht)</th><th class="num">Geübt 7 T.</th><th>Hinweise</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const rows = list.map(({ s, st }) => `<tr><td class="code"><a href="#schueler" data-act="stu" data-sid="${esc(s.id)}">${esc(s.code)}</a></td><td>${esc(s.grp)}</td><td><span class="set">${esc(s.set_id)}</span> <span class="muted small">${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'}</span></td><td class="num">${st.days}</td>${P() ? `<td class="num">${st.lastP ? st.lastP.correct + ' / ' + st.gP : '– / ' + st.gP}</td>` : ''}<td class="num app">${st.lastA ? (st.lastA.solo ? '◇ ' : '') + st.lastA.correct + ' / ' + st.gA : '–'}</td><td class="num">${st.home7}</td><td class="lastact" data-sid="${esc(s.id)}">${actCell(s)}</td><td>${hints(s, st, true)}</td></tr>`).join('');
+  return classDeviation() + `<div class="panel" style="margin-bottom:24px" id="actpanel"><h3>Zuletzt aktiv</h3>${activityPanel()}</div><div class="grid2" style="margin-bottom:24px"><div class="panel"><h3>Kinder pro Satz</h3>${bars}</div><div class="panel"><h3>So liest du die Tabelle</h3><p class="small">„Tage“ zählt seit Beginn des aktuellen Satzes bzw. der Stufe. ${P() ? 'Papier und App stehen getrennt, jeweils letzter Wert / Ziel. Für das Kriterium zählen nur Papier und App-Sprints im Unterrichtsfenster.' : 'App: letzter Unterrichtssprint / Ziel. Für das Kriterium zählen nur App-Sprints im Unterrichtsfenster.'}${students.some(x => x.solo_per_day) ? ' Bei Kindern mit Wertungssprints (◇) zählen auch diese, aber nicht als Kontrolle.' : ''} „Geübt 7 T.“ = freiwillige App-Sprints außerhalb des Unterrichts in den letzten 7 Tagen.</p><button data-act="csv">Klasse als CSV exportieren</button></div></div>
+  <div class="scroll"><table><thead><tr><th>Kürzel</th><th>Gr.</th><th>Satz · Stufe</th><th class="num">Tage</th>${P() ? '<th class="num">Papier</th>' : ''}<th class="num">App (Unterricht)</th><th class="num">Geübt 7 T.</th><th>Zuletzt aktiv</th><th>Hinweise</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function viewSchueler() {
   if (!students.length) return '<div class="empty">Noch keine Kinder in dieser Klasse.</div>';
@@ -464,7 +515,7 @@ function viewSchueler() {
   const done = (s.done || []).slice().reverse().map(x => { const n = (x.checks || []).length, next = n < CHECKS.length ? addDays(x.d, CHECKS[n]) : null; return `<tr><td class="set">${esc(x.set)}</td><td>${fmt(x.d)}</td><td>${n} / 3</td><td>${next ? (next <= today() ? '<span class="chip info">fällig</span> ' : '') + fmt(next) : '<span class="chip ok">gesichert</span>'}</td><td>${next ? `<button class="sm" data-act="chk" data-set="${esc(x.set)}" data-r="1">bestanden</button> <button class="sm warn" data-act="chk" data-set="${esc(x.set)}" data-r="0">nicht bestanden</button>` : ''}</td></tr>`; }).join('');
   const diag = (s.diag || []).map((d, i) => `<tr><td>${esc(d.label)}</td><td>${fmt(d.d)}</td><td class="num">${d.add ?? '–'}</td><td class="num">${d.sub ?? '–'}</td><td class="num">${d.mul ?? '–'}</td><td class="num">${d.div ?? '–'}</td><td><button class="sm warn" data-act="deldiag" data-i="${i}" aria-label="Löschen">✕</button></td></tr>`).join('');
   const ent = rowsOf(s.id).slice().reverse().slice(0, 40).map(r => `<tr><td>${fmt(r.d)}</td><td>${r.medium === 'app' ? '<span class="app">App</span>' + (r.mode === 'sprint' ? (r.solo ? ' · Wertungssprint (selbst)' : r.in_class ? ' · Unterricht' : ' · geübt') : '') : 'Papier'}${r.kind === 'K' ? ' · Kontrolle' : ''}${r.mode !== 'sprint' ? ' · ' + (r.mode === 'tipp' ? 'Tipptest' : r.mode === 'einstufung' ? 'Einstufung (30 s) · ' + (r.skipped ? 'übersprungen' : 'Start hier') : 'Üben') : ''}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.correct}</td><td class="num">${r.errors}</td><td><button class="sm warn" data-act="delrow" data-id="${r.id}" aria-label="Eintrag löschen">✕</button></td></tr>`).join('');
-  return `<div class="bar"><select id="f-stu" aria-label="Kind">${opts}</select><span><span class="set">${esc(s.set_id)}</span> ${esc(S.setName(s.set_id))} · ${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'} seit ${fmt(s.since)}</span><span class="muted">Gruppe ${esc(s.grp)} · ${P() ? `Ziel Papier ${st.gP} · ` : ''}<span class="app">Ziel App ${st.gA}</span>${s.solo_per_day ? ` · Wertungssprints ${s.solo_per_day}/Tag` : ''}</span></div>
+  return `<div class="bar"><select id="f-stu" aria-label="Kind">${opts}</select><span><span class="set">${esc(s.set_id)}</span> ${esc(S.setName(s.set_id))} · ${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'} seit ${fmt(s.since)}</span><span class="muted">Gruppe ${esc(s.grp)} · ${P() ? `Ziel Papier ${st.gP} · ` : ''}<span class="app">Ziel App ${st.gA}</span>${s.solo_per_day ? ` · Wertungssprints ${s.solo_per_day}/Tag` : ''}</span><span>Zuletzt aktiv: <span class="lastact" data-sid="${esc(s.id)}">${actCell(s)}</span></span></div>
   <div class="bar">${hints(s, st, true)} ${s.stage === 1 && !st.acc ? `<button class="sm" data-act="stage" data-sid="${esc(s.id)}">Manuell: weiter zu Flüssigkeit</button>` : ''} ${!st.met ? `<button class="sm" data-act="set" data-sid="${esc(s.id)}">Manuell: Satz abschließen</button>` : ''}</div>
   <div class="panel" style="margin-bottom:24px"><h3>Richtige Aufgaben pro Minute</h3><div>${P() ? '<span class="key"><i style="background:var(--teal)"></i>Papier</span>' : ''}<span class="key"><i style="background:var(--app)"></i>App${P() ? '' : ' (Unterrichtssprint)'}</span>${s.solo_per_day || rowsOf(s.id).some(r => r.solo) ? '<span class="key">◇ Wertungssprint (selbst)</span>' : ''}<span class="key">○ in der App geübt (zählt nicht)</span><span class="key">gestrichelt: ${P() ? 'Ziele' : 'Ziel'} · senkrecht: Satzwechsel</span></div><div class="fig"><svg id="chart" role="img" aria-label="Verlauf der Sprintwerte"></svg></div></div>
   <div class="grid2">
@@ -892,10 +943,10 @@ function render() {
   if (ui.view === 'einstellungen') main.innerHTML = viewEinstellungen();
   else if (ui.view === 'verwalten') { main.innerHTML = viewVerwalten(); if (cls()) loadReminderInfo(cls()); }
   else if (!cls()) main.innerHTML = emptyState();
-  else if (ui.view === 'klasse') main.innerHTML = viewKlasse();
+  else if (ui.view === 'klasse') { main.innerHTML = viewKlasse(); loadUebenLast(); }
   else if (ui.view === 'fakten') { main.innerHTML = viewFakten(); loadFakten(); }
   else if (ui.view === 'auswertung') { if (vergleich && Date.now() - vergleichAt > 300000) vergleich = null; main.innerHTML = viewAuswertung(); chartRO = new ResizeObserver(drawAuswertung); chartRO.observe($('#aw')); loadVergleich(); }
-  else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) { loadStudentFacts(s); loadStudentMemory(s); loadStudentPractice(s); } }
+  else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) { loadStudentFacts(s); loadStudentMemory(s); loadStudentPractice(s); } loadUebenLast(); }
   else main.innerHTML = viewErfassen();
   saveUi();   // nach dem Aufbau: die Ansicht eines Kindes legt ui.stu erst fest
 }
