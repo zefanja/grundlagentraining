@@ -53,6 +53,11 @@ ok(calls.some(c=>c.startsWith('paper:')&&c.includes('"p_correct":17')),'paper rp
   i2.value='';i2.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(50); }
 ok(d.querySelector('#figs').textContent.includes('1 / 2'),'header counts '+d.querySelector('#figs').textContent.slice(0,40));
 await go('klasse'); ok(d.querySelector('main table tbody tr')!=null,'klasse table');
+await sleep(100);
+{ const ap=d.querySelector('#actpanel'); ok(ap&&/heute aktiv/.test(ap.textContent),'Zuletzt aktiv: Übersicht');
+  const tiles=[...ap.querySelectorAll('.tile .n')].map(x=>x.textContent); ok(tiles.join(',')==='1,0,0,1','Zuletzt aktiv: 1 heute, 1 noch nie ('+tiles+')');
+  const rows=[...ap.querySelectorAll('tbody tr')].map(tr=>tr.textContent); ok(/^02.*noch nie/.test(rows[0])&&/^01.*heute.*Wertungssprint/.test(rows[1]),'Zuletzt aktiv: noch nie zuerst, dann heute mit Art');
+  const c1=d.querySelector('main > .scroll td.lastact[data-sid="s1"]'); ok(c1&&/heute/.test(c1.textContent),'Zuletzt aktiv: Spalte in der Klassentabelle'); }
 { const rows=[...d.querySelectorAll('#devpanel .dv')].map(r=>[r.querySelector('.code').textContent,r.querySelector('.num').textContent,r.querySelector('.dv-bar').className]);
   const tiles=[...d.querySelectorAll('.tiles .tile')].map(t=>t.textContent.replace(/\s+/g,' ').trim());
   ok(rows.length===1&&rows[0][0]==='01'&&rows[0][1]==='+10 %'&&/pos/.test(rows[0][2]),'Abweichung vom Ziel: 01 im letzten gezählten Sprint +10 % (33 bei Ziel 30) '+JSON.stringify(rows));

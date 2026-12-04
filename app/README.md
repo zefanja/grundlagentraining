@@ -68,6 +68,7 @@ Standardmäßig arbeitet eine Klasse **nur mit der App**. Alles, was zum Papier 
 
 ## Auswertung und Demo
 
+- **Zuletzt aktiv** (Reiter „Klasse“): wie viele Kinder heute, in den letzten 6 Tagen, seit 7 Tagen und länger oder noch nie aktiv waren, darunter aufklappbar alle Kinder (am längsten nicht aktiv zuerst) mit Datum, Uhrzeit und Art des letzten Eintrags. Es zählt jeder App-Eintrag (Sprint, Üben ohne Zeit, Tipptest, Einstufung) und jeder Papierwert. Dieselbe Angabe steht als Spalte in der Klassentabelle und oben in der Ansicht „Schüler“.
 - **Auswertung** (eigener Reiter): Kennzahlen der Klasse, Entwicklung von Papier und App im Verhältnis zum persönlichen Ziel (Median pro Woche, mit Tabellenansicht), abgeschlossene Sätze pro Woche, Eingangstest und letzter Test je Rechenart sowie alle Klassen im Vergleich.
 - **Demodaten** (unter *Einstellungen → Demo zum Vorführen*): lädt zwei erfundene Klassen mit 8 Wochen Verlauf: Demo 5a (Plus/Minus, nur App) und Demo 6b (Einmaleins, App und Papier), gut zum Zeigen in der Fachschaft. Demo-Klassen sind in der Auswahl mit „(Demo)“ markiert und werden mit „Demodaten entfernen“ samt allen Werten gelöscht; echte Klassen bleiben unberührt.
 
