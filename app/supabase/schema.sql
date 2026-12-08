@@ -619,9 +619,9 @@ begin
 end $$;
 
 -- Persönliche Ziele (wie goalPaper/goalApp in shared.js)
--- App: OK geht von selbst, Ziel = Tipptempo ÷ 2 im 1+1 und 1×1 (APP_DIV in shared.js); andere Sätze mit Faktor (SET_FACTOR in shared.js)
+-- App: OK geht von selbst, Ziel = Tipptempo ÷ 2,5 im 1+1 und 1×1 (APP_DIV in shared.js); andere Sätze mit Faktor (SET_FACTOR in shared.js)
 create or replace function public._set_factor(p_set text) returns numeric language sql immutable as $$
-  select case p_set when 'G1' then 0.51 when 'G2' then 0.5 when 'G3' then 0.75 when 'G4' then 0.75 when 'G5' then 0.67 when 'G6' then 0.51 when 'G7' then 0.46 when 'R1' then 0.75 when 'R2' then 0.75 when 'R3' then 0.75 when 'R4' then 0.75 when 'T1' then 0.73 when 'T2' then 0.61 when 'T3' then 0.67 when 'T4' then 0.5 when 'T5' then 0.5 when 'T6' then 0.5 when 'B1' then 0.59 when 'B2' then 0.52 when 'B3' then 0.61 when 'B4' then 0.61 when 'D1' then 0.41 when 'D2' then 0.47 when 'D3' then 0.45 when 'D4' then 0.43 when 'Q1' then 0.63 when 'Q2' then 0.63 when 'Q3' then 0.62 when 'Q4' then 0.46 when 'N1' then 0.62 when 'N2' then 0.58 else 1 end
+  select case p_set when 'G1' then 0.57 when 'G2' then 0.56 when 'G3' then 0.79 when 'G4' then 0.79 when 'G5' then 0.71 when 'G6' then 0.57 when 'G7' then 0.51 when 'R1' then 0.79 when 'R2' then 0.79 when 'R3' then 0.79 when 'R4' then 0.79 when 'T1' then 0.77 when 'T2' then 0.66 when 'T3' then 0.71 when 'T4' then 0.56 when 'T5' then 0.56 when 'T6' then 0.56 when 'B1' then 0.64 when 'B2' then 0.58 when 'B3' then 0.66 when 'B4' then 0.66 when 'D1' then 0.46 when 'D2' then 0.52 when 'D3' then 0.5 when 'D4' then 0.48 when 'Q1' then 0.68 when 'Q2' then 0.68 when 'Q3' then 0.67 when 'Q4' then 0.51 when 'N1' then 0.67 when 'N2' then 0.63 else 1 end
 $$;
 drop function if exists public._goal(uuid, text);
 create or replace function public._goal(p_student uuid, p_medium text, p_set text default null) returns int
@@ -629,7 +629,7 @@ language sql stable security definer set search_path = public as $$
   select case
     when p_medium = 'app' then greatest(1, round(_set_factor(coalesce(p_set, s.set_id)) * case
       when s.goal_app > 0 then s.goal_app
-      when s.tap_rate > 0 then greatest(10, round(s.tap_rate / 2.0)::int)
+      when s.tap_rate > 0 then greatest(10, round(s.tap_rate / 2.5)::int)
       when s.goal_paper > 0 then s.goal_paper
       when s.write_rate > 0 then round(s.write_rate / 2.5)::int
       else 30 end)::int)

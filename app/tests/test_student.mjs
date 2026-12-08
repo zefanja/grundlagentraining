@@ -70,7 +70,7 @@ for(let i=0;i<20;i++){ press(d.querySelector('#tg').textContent); }
 press('5'===d.querySelector('#tg').textContent?'4':'5'); // one miss
 w.__adv(30001); await sleep(400);
 ok(/Tipptest: 40 Ziffern/.test(d.body.textContent),'tipp result 40/min ('+d.body.textContent.match(/Tipptest: \d+/)+')');
-ok(d.body.textContent.includes('Ziel in der App ist jetzt 20')&&/Jetzt kann es losgehen/.test(d.body.textContent)&&d.querySelector('#go'),'App-Ziel 20 (40 ÷ 2), danach Startseite mit Sprint');
+ok(d.body.textContent.includes('Ziel in der App ist jetzt 16')&&/Jetzt kann es losgehen/.test(d.body.textContent)&&d.querySelector('#go'),'App-Ziel 16 (40 ÷ 2,5), danach Startseite mit Sprint');
 // Sprint
 w.__clock(0); d.querySelector('#go').click(); await sleep(2700);
 const solve=t=>{const [x,o,y]=t.split(' ');return o==='+'?+x+ +y:o==='−'?x-y:o==='·'?x*y:x/y};

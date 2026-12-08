@@ -444,17 +444,17 @@
 
   // Ziele in richtigen Aufgaben pro Minute
   const goalPaper = s => s.goal_paper || (s.write_rate ? Math.round(s.write_rate / 2.5) : 30);
-  // App: OK geht von selbst (nach der letzten Ziffer). Zeit pro Aufgabe = Tipps + Denkzeit (0,65 Tipps).
-  // 1+1 und 1×1: 1,35 Ziffern + 0,65 = 2 → Tipptempo ÷ 2 (APP_DIV). Kalibriert an Klassendaten: Ziel ÷ 3 lag bei 25,
-  // die Kinder schafften 40–50 Aufgaben (≈ 1,7 Tipps pro Aufgabe); ÷ 2 liegt knapp darunter.
-  // Andere Sätze: Faktor = 2 / (Tipps pro Aufgabe + 0,65); gleiche Tabelle in schema.sql (_set_factor).
+  // App: OK geht von selbst (nach der letzten Ziffer). Zeit pro Aufgabe = Tipps + Denkzeit (1,15 Tipps).
+  // 1+1 und 1×1: 1,35 Ziffern + 1,15 = 2,5 → Tipptempo ÷ 2,5 (APP_DIV). Kalibriert an Klassendaten: Ziel ÷ 3 lag bei 25,
+  // die Kinder schafften 40–50 Aufgaben (≈ 1,7 Tipps pro Aufgabe); ÷ 2,5 ist ein vorsichtiger erster Schritt.
+  // Andere Sätze: Faktor = 2,5 / (Tipps pro Aufgabe + 1,15); gleiche Tabelle in schema.sql (_set_factor).
   // Tipps: getippte Zeichen (Ziffern, Komma, Minus); Ja/Nein 1; R ohne Rest + 1 (OK); Sätze mit Nachwarten (hold) + 0,7.
   // Denkaufgaben (Ja/Nein-Urteile, Teilerpaare, kgV, ggT, Prozent, Kürzen) brauchen mehr als die Denkzeit einer
   // Grundaufgabe: dort ist der Faktor ein geschätzter Startwert (SET_FACTOR_EST), niedriger als die Tipp-Formel.
-  const APP_DIV = 2, APP_THINK = 0.65;
-  const SET_FACTOR = { G1: 0.51, G2: 0.5, G3: 0.75, G4: 0.75, G5: 0.67, G6: 0.51, G7: 0.46, R1: 0.75, R2: 0.75, R3: 0.75, R4: 0.75,
-    T1: 0.73, T2: 0.61, T3: 0.67, T4: 0.5, T5: 0.5, T6: 0.5, B1: 0.59, B2: 0.52, B3: 0.61, B4: 0.61,
-    D1: 0.41, D2: 0.47, D3: 0.45, D4: 0.43, Q1: 0.63, Q2: 0.63, Q3: 0.62, Q4: 0.46, N1: 0.62, N2: 0.58 };
+  const APP_DIV = 2.5, APP_THINK = 1.15;
+  const SET_FACTOR = { G1: 0.57, G2: 0.56, G3: 0.79, G4: 0.79, G5: 0.71, G6: 0.57, G7: 0.51, R1: 0.79, R2: 0.79, R3: 0.79, R4: 0.79,
+    T1: 0.77, T2: 0.66, T3: 0.71, T4: 0.56, T5: 0.56, T6: 0.56, B1: 0.64, B2: 0.58, B3: 0.66, B4: 0.66,
+    D1: 0.46, D2: 0.52, D3: 0.5, D4: 0.48, Q1: 0.68, Q2: 0.68, Q3: 0.67, Q4: 0.51, N1: 0.67, N2: 0.63 };
   const SET_FACTOR_EST = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'B3', 'B4'];
   const goalBase = s => s.goal_app || (s.tap_rate ? Math.max(10, Math.round(s.tap_rate / APP_DIV)) : goalPaper(s));
   const goalApp = (s, sid) => Math.max(1, Math.round(goalBase(s) * (SET_FACTOR[sid || s.set_id || s.set] || 1)));

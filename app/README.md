@@ -164,9 +164,9 @@ Eigener Server: `vapidPublicKey` in `config.js` eintragen und `app/scripts/send-
 Die beiden Werte werden **nicht direkt verglichen**. Jedes Kind hat zwei Ziele:
 
 - **Papier:** Schreibtempo ÷ 2,5 (richtige Aufgaben pro Minute)
-- **App:** Tipptempo ÷ 2 im 1+1 und 1×1. OK geht von selbst, sobald die Antwort so viele Ziffern hat wie die Lösung. Zeit pro Aufgabe = Tipps (etwa 1,35 Ziffern) + Denkzeit (0,65 Tipps). Kalibriert an Klassendaten: Mit ÷ 3 lag das Ziel bei 25, die Kinder schafften 40–50 Aufgaben. In G und R gilt ein Faktor pro Satz (`SET_FACTOR` in `web/shared.js`, `_set_factor` in `schema.sql`), z. B. R × 0,75, G7 × 0,46. Ein von Hand gesetztes App-Ziel gilt für 1+1 und 1×1 und wird in G und R genauso umgerechnet.
+- **App:** Tipptempo ÷ 2,5 im 1+1 und 1×1. OK geht von selbst, sobald die Antwort so viele Ziffern hat wie die Lösung. Zeit pro Aufgabe = Tipps (etwa 1,35 Ziffern) + Denkzeit (1,15 Tipps). Kalibriert an Klassendaten: Mit ÷ 3 lag das Ziel bei 25, die Kinder schafften 40–50 Aufgaben; ÷ 2,5 ist ein erster Schritt. In G und R gilt ein Faktor pro Satz (`SET_FACTOR` in `web/shared.js`, `_set_factor` in `schema.sql`), z. B. R × 0,79, G7 × 0,51. Ein von Hand gesetztes App-Ziel gilt für 1+1 und 1×1 und wird in G und R genauso umgerechnet.
 
-Das Kriterium „zweimal in Folge über dem Ziel, höchstens 2 Fehler“ gilt als erfüllt, wenn es in **einem** der beiden Medien erreicht ist. Der Teiler 2 für die App ist an einer Klasse kalibriert (vorher 3: Ziel 25, geschafft 40–50), keine geprüfte Norm. **Kalibrieren nach 2–3 Wochen:** Vergleiche für Kinder mit Werten in beiden Medien das Verhältnis App/Papier. Weicht es deutlich ab, passe in `web/shared.js` die Funktion `goalApp` an oder setze einzelne Ziele in „Verwalten“ von Hand.
+Das Kriterium „zweimal in Folge über dem Ziel, höchstens 2 Fehler“ gilt als erfüllt, wenn es in **einem** der beiden Medien erreicht ist. Der Teiler 2,5 für die App ist an einer Klasse kalibriert (vorher 3: Ziel 25, geschafft 40–50), keine geprüfte Norm. **Kalibrieren nach 2–3 Wochen:** Vergleiche für Kinder mit Werten in beiden Medien das Verhältnis App/Papier. Weicht es deutlich ab, passe in `web/shared.js` die Funktion `goalApp` an oder setze einzelne Ziele in „Verwalten“ von Hand.
 
 ## Datenschutz und Sicherheit
 
