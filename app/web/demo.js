@@ -59,8 +59,8 @@
 
   function simulateStudent(r, cfg, days, code) {
     const t = S.today();
-    const wr = Math.round(clamp(normal(r, 88, 20), 45, 140)), tr = Math.round(clamp(normal(r, 125, 30), 60, 210));
-    const gP = Math.round(wr / 2.5), gAof = sid => S.goalApp({ tap_rate: tr }, sid);   // App-Ziel wie in der App (Tipptempo ÷ 3, Faktor pro Satz)
+    const wr = Math.round(clamp(normal(r, 88, 20), 45, 140)), tr = Math.round(clamp(normal(r, 84, 20), 40, 140));
+    const gP = Math.round(wr / 2.5), gAof = sid => S.goalApp({ tap_rate: tr }, sid);   // App-Ziel wie in der App (Tipptempo ÷ 2, Faktor pro Satz)
     let speed = clamp(normal(r, 1, 0.3), 0.4, 1.7);
     if (r() < 0.13) speed *= 0.08;                      // einige Kinder kommen kaum voran (Stillstand)
     const homer = r() < 0.35;                            // übt freiwillig zu Hause

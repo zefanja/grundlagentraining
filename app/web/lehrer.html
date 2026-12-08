@@ -466,7 +466,7 @@ function viewErfassen() {
     <div class="seg" role="group" aria-label="Art"><button data-act="kind" data-k="T" class="${ui.kind === 'T' ? 'on' : ''}">Tagessprint</button><button data-act="kind" data-k="K" class="${ui.kind === 'K' ? 'on' : ''}">Kontrollsprint (Woche)</button></div>
     <span class="muted small">Enter springt weiter. Leere Felder = nicht dabei.</span></div>
   ${students.length ? `<div class="scroll"><table id="sheet"><thead><tr><th>Kürzel</th><th>Satz</th><th class="num">Ziel</th><th class="hide-s">Papier, letzte 10</th><th class="num">Aufgaben richtig</th><th class="num">Fehler</th><th class="hide-s num">App zuletzt</th><th>Hinweis</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Diese Klasse hat noch keine Kinder.</div>'}
-  <p class="muted small">Papier und App haben getrennte Ziele: Papier = Schreibtempo ÷ 2,5, App = Tipptempo ÷ 4 (beides in richtigen Aufgaben pro Minute). Das Kriterium gilt erfüllt, wenn es in einem der beiden Medien zweimal in Folge erreicht ist.</p>`;
+  <p class="muted small">Papier und App haben getrennte Ziele: Papier = Schreibtempo ÷ 2,5, App = Tipptempo ÷ 2 (beides in richtigen Aufgaben pro Minute). Das Kriterium gilt erfüllt, wenn es in einem der beiden Medien zweimal in Folge erreicht ist.</p>`;
 }
 // Letzter gezählter Sprint (Papier oder App im Unterricht) je Kind im Vergleich zu seinem Ziel.
 // Ziel = das beim Speichern gespeicherte (r.goal), bei älteren Einträgen das aktuelle Ziel des Mediums.

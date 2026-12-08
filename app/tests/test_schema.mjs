@@ -171,10 +171,10 @@ ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascad
 // ---- Automatischer Stufen-/Satzwechsel und Kontrollen ----
 {
   const [k] = await as('authenticated',T1,`insert into classes(name) values ('auto') returning *`);
-  const [a] = await as('authenticated',T1,`insert into students(class_id,code,write_rate,tap_rate) values ($1,'AU',90,90) returning *`,[k.id]);
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,write_rate,tap_rate) values ($1,'AU',90,60) returning *`,[k.id]);
   const paper = async (d, c, e) => (await as('authenticated',T1,`select teacher_paper($1,$2,'T',(select set_id from students where id=$1),$3,$4) j`,[a.id,d,c,e]))[0].j;
   const stu = async () => (await as('authenticated',T1,`select set_id, stage, since, since_sprint, done from students where id=$1`,[a.id]))[0];
-  // Ziel Papier = 90 / 2,5 = 36, Ziel App = 90 / 3 = 30
+  // Ziel Papier = 90 / 2,5 = 36, Ziel App = 60 / 2 = 30
   let j = await paper('2026-11-02', 20, 0);
   ok(j.student.advanced === null && (await stu()).stage === 1, 'Akquisition: 1× fehlerfrei reicht nicht');
   j = await paper('2026-11-03', 22, 1);
@@ -239,7 +239,7 @@ ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascad
   ok(j.student.advanced === 'set' && st.set_id === 'R1', 'G7 abgeschlossen: weiter mit R1');
   await db.exec(`update students set goal_app = 40 where id = '${a.id}'`);
   const gg = (await db.query(`select _goal($1,'app','A1') a, _goal($1,'app','G7') g7, _goal($1,'app','G3') g3, _goal($1,'papier','G7') p, _goal($1,'papier') p0`, [a.id])).rows[0];
-  ok(gg.a === 40 && gg.g7 === 22 && gg.g3 === 33 && gg.p === gg.p0, 'App-Ziel pro Satz: 40 → G7 22, G3 33; Papier unverändert ' + JSON.stringify(gg));
+  ok(gg.a === 40 && gg.g7 === 18 && gg.g3 === 30 && gg.p === gg.p0, 'App-Ziel pro Satz: 40 → G7 18, G3 30; Papier unverändert ' + JSON.stringify(gg));
   await db.exec(`update students set goal_app = 0 where id = '${a.id}'`);
   // gleiche Faktoren in shared.js und schema.sql, passend zu den Tipps pro Aufgabe
   { const g = {}; new Function('globalThis', fs.readFileSync(new URL('../web/shared.js', import.meta.url), 'utf8').replace(/\}\)\(typeof window[^\n]*$/, '})(globalThis);'))(g); const S = g.ST;
@@ -250,7 +250,7 @@ ok((await db.query(`select count(*)::int n from sprints`)).rows[0].n===0,'cascad
       let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
       const F = [0, 1, 2, 3, 4].flatMap(() => S.facts(id, null, rnd));
       const taps = F.reduce((t, f) => t + (f.fmt === 'janein' ? 1 : f.fmt === 'rest' ? 2 : S.typedLen(f) + (f.hold ? 0.7 : 0)), 0) / F.length;
-      const want = id[0] === 'A' || id[0] === 'M' ? 1 : 3 / (taps + 1.65);
+      const want = id[0] === 'A' || id[0] === 'M' ? 1 : S.APP_DIV / (taps + S.APP_THINK);
       // geschätzte Faktoren (Denkaufgaben) dürfen niedriger sein als die Tipp-Formel, nie höher
       const bad = S.SET_FACTOR_EST.includes(id) ? js > want + 0.03 : Math.abs(want - js) > 0.03;
       if (bad) { fits = false; info.push(id + ' ' + want.toFixed(2)); }
@@ -282,7 +282,7 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
 // ---- FSRS: Gedächtnis pro Fakt ----
 {
   const [k] = await as('authenticated',T1,`insert into classes(name) values ('fsrs') returning *`);
-  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'FS',90) returning *`,[k.id]);  // App-Ziel 30 → 2000 ms pro Aufgabe
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'FS',60) returning *`,[k.id]);  // App-Ziel 30 → 2000 ms pro Aufgabe
   const pin = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[a.id]))[0].j.pin;
   const tok = (await as('anon',null,`select student_login_pin($1) j`,[pin]))[0].j.token;
   const save = async (mode, att) => (await as('anon',null,`select student_save($1,$2,'M4',10,1,$3::jsonb) j`,[tok,mode,JSON.stringify(att)]))[0].j;
@@ -318,7 +318,7 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
 // ---- Wertungssprints ohne Unterricht (Pilot) ----
 {
   const [k] = await as('authenticated',T1,`insert into classes(name) values ('solo') returning *`);
-  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'SO',90) returning *`,[k.id]);
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'SO',60) returning *`,[k.id]);
   const pin = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[a.id]))[0].j.pin;
   const tok = (await as('anon',null,`select student_login_pin($1) j`,[pin]))[0].j.token;
   const start = async () => (await as('anon',null,`select student_solo_start($1) j`,[tok]))[0].j;
@@ -357,7 +357,7 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
   ok((await start()).error === 'used', 'heute 2 verbraucht (auch abgebrochene)');
   s = (await state()).solo; ok(s.left === 0 && s.next === null, 'state: nichts mehr frei');
   // fremdes Ticket gilt nicht
-  const [b] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate,solo_per_day) values ($1,'SB',90,2) returning *`,[k.id]);
+  const [b] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate,solo_per_day) values ($1,'SB',60,2) returning *`,[k.id]);
   const pinB = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[b.id]))[0].j.pin;
   const tokB = (await as('anon',null,`select student_login_pin($1) j`,[pinB]))[0].j.token;
   const tB = (await as('anon',null,`select student_solo_start($1) j`,[tokB]))[0].j.ticket;
@@ -393,8 +393,8 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
 // ---- Einstufung ----
 {
   const [k] = await as('authenticated',T1,`insert into classes(name) values ('einst') returning *`);
-  // tap_rate 90 → App-Ziel 30 im 1+1 → Einstufung braucht 15 in 30 s
-  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'EI',90) returning *`,[k.id]);
+  // tap_rate 60 → App-Ziel 30 im 1+1 → Einstufung braucht 15 in 30 s
+  const [a] = await as('authenticated',T1,`insert into students(class_id,code,tap_rate) values ($1,'EI',60) returning *`,[k.id]);
   const pin = (await as('authenticated',T1,`select teacher_new_pin($1) j`,[a.id]))[0].j.pin;
   const tok = (await as('anon',null,`select student_login_pin($1) j`,[pin]))[0].j.token;
   const start = async () => (await as('anon',null,`select student_place_start($1) j`,[tok]))[0].j;
@@ -485,9 +485,9 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
   ok((await state()).tap_due === null, 'Ziel von Hand gesetzt: kein automatischer Nachtest');
   let e1 = null; try { await as('anon',null,`select _tap_due($1)`,[a.id]); } catch (x) { e1 = x; } ok(!!e1, 'anon cannot call _tap_due');
   // Kriterium: jeder Sprint zählt mit dem Ziel, das beim Speichern galt
-  await db.exec(`update students set goal_app = 0, tap_rate = 60, stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);   // Ziel 20
+  await db.exec(`update students set goal_app = 0, tap_rate = 40, stage = 2, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);   // Ziel 20
   const s1 = (await db.query(`insert into sprints(student_id,set_id,correct,errors,kind,medium,mode,in_class,goal) values ($1,'A1',21,0,'T','app','sprint',true,20) returning id`,[a.id])).rows[0].id;
-  await db.exec(`update students set tap_rate = 120 where id = '${a.id}'`);   // Ziel steigt auf 40
+  await db.exec(`update students set tap_rate = 80 where id = '${a.id}'`);   // Ziel steigt auf 40
   const s2 = (await db.query(`insert into sprints(student_id,set_id,correct,errors,kind,medium,mode,in_class,goal) values ($1,'A1',41,0,'T','app','sprint',true,40) returning id`,[a.id])).rows[0].id;
   const adv = (await db.query(`select _advance($1,$2) j`,[a.id, s2])).rows[0].j;
   ok(adv.advanced === 'set', 'Ziel gestiegen: früherer Sprint zählt mit seinem damaligen Ziel (21 ≥ 20), Satz geschafft');
