@@ -994,6 +994,48 @@ begin
     'students', (select count(distinct p.student_id) from push_subs p join students s on s.id = p.student_id where s.class_id = p_class));
 end $$;
 
+-- Lehrer-App: alles für den Start in einer einzigen Anfrage (statt Klassen, Kinder, Seiten zu 1000 Zeilen
+-- und eine Anfrage je Kind nacheinander). Von den Einträgen (ohne „Üben ohne Zeit“, höchstens 400 Tage)
+-- kommen nur die, die die Übersichten brauchen:
+--   die letzten p_days Tage, alles zum aktuellen Satz (seit since bzw. since_sprint), alle Papierwerte, Tipptests und
+--   Einstufungen und je Kind die letzten 10 App-Unterrichtssprints.
+-- Den ganzen Verlauf eines Kindes lädt die App nach, wenn es angesehen wird (Diagramm, Liste).
+-- „last“: neuester Eintrag je Kind gleich welcher Art (auch Üben), für „Zuletzt aktiv“.
+create index if not exists sprints_student_d_nu on public.sprints(student_id, d) where mode <> 'ueben';
+create or replace function public.teacher_load(p_class uuid default null, p_days int default 70)
+returns json language plpgsql stable security definer set search_path = public as $$
+declare v_cls uuid; v_ids uuid[]; v_from date := local_today() - 400; v_recent date := local_today() - greatest(coalesce(p_days, 70), 1);
+begin
+  if auth.uid() is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  select id into v_cls from classes where teacher = auth.uid() and id = p_class;
+  if v_cls is null then select id into v_cls from classes where teacher = auth.uid() order by created_at limit 1; end if;
+  -- Kinder als Liste: so liest Postgres die Einträge über den Index statt die ganze Tabelle
+  v_ids := array(select id from students where class_id = v_cls);
+  return json_build_object(
+    'classes', coalesce((select json_agg(c order by c.created_at) from classes c where c.teacher = auth.uid()), '[]'),
+    'cls', v_cls,
+    'students', coalesce((select json_agg(s order by s.code) from students s where s.class_id = v_cls), '[]'),
+    'sprints', coalesce((
+      select json_agg(json_build_object('id', x.id, 'student_id', x.student_id, 'd', x.d, 'set_id', x.set_id, 'correct', x.correct,
+               'errors', x.errors, 'kind', x.kind, 'medium', x.medium, 'mode', x.mode, 'in_class', x.in_class, 'solo', x.solo,
+               'skipped', x.skipped, 'goal', x.goal, 'created_at', x.created_at) order by x.d, x.created_at)
+        from (select r.*, s.since, s.since_sprint, s.set_id as cur_set,
+                     row_number() over (partition by r.student_id, (r.medium = 'app' and r.mode = 'sprint' and r.in_class)
+                                        order by r.d desc, r.created_at desc) as rn
+                from sprints r join students s on s.id = r.student_id
+               where r.student_id = any(v_ids) and r.mode <> 'ueben' and r.d >= v_from) x
+       where x.d >= v_recent or x.d >= x.since or (x.set_id = x.cur_set and x.id > coalesce(x.since_sprint, 0)) or x.medium = 'papier' or x.mode in ('tipp', 'einstufung')
+          or (x.medium = 'app' and x.mode = 'sprint' and x.in_class and x.rn <= 10)), '[]'),
+    'last', coalesce((
+      select json_agg(json_build_object('student_id', l.student_id, 'd', l.d, 'created_at', l.created_at, 'medium', l.medium,
+               'mode', l.mode, 'kind', l.kind, 'in_class', l.in_class, 'solo', l.solo))
+        from students s
+        cross join lateral (select r.* from sprints r where r.student_id = s.id
+                             -- wie in der App: am selben Tag zählt ein App-Eintrag (mit Uhrzeit) vor dem Papierwert
+                             order by r.d desc, (r.medium = 'app') desc, r.created_at desc limit 1) l
+       where s.class_id = v_cls), '[]'));
+end $$;
+
 -- ---------------------------------------------------------------------
 -- Rechte
 -- ---------------------------------------------------------------------
@@ -1057,6 +1099,8 @@ grant execute on function public.reminder_targets(text,timestamptz) to anon;
 grant execute on function public.reminder_result(text,text,int) to anon;
 revoke all on function public.teacher_reminder_info(uuid) from public, anon;
 grant execute on function public.teacher_reminder_info(uuid) to authenticated;
+revoke all on function public.teacher_load(uuid,int) from public, anon;
+grant execute on function public.teacher_load(uuid,int) to authenticated;
 revoke all on public.fact_memory from anon;
 grant select on public.fact_memory to authenticated;
 grant select, insert, update, delete on public.classes, public.students, public.sprints to authenticated;
