@@ -38,4 +38,13 @@ const old = add(today, -200).split('-');
 ok(titles.includes(' ' + +old[2] + '.' + +old[1] + '.'), 'Diagramm zeigt auch alte Einträge (' + titles.slice(0, 60) + ' …)');
 calls.length = 0; w.location.hash = 'klasse'; await sleep(100); w.location.hash = 'schueler'; await sleep(200);
 ok(!calls.includes('from:sprints:verlauf'), 'Verlauf wird pro Kind nur einmal geladen');
+// Datenbank noch ohne teacher_load (schema.sql nicht neu ausgeführt): App lädt wie früher und weist darauf hin
+const dom2 = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/lehrer.html#klasse', pretendToBeVisual: true, beforeParse(w) {
+  w.__fake = { auth: { getSession: async () => ({ data: { session: { user: { id: 't' } } } }), signOut: async () => {} }, from: t => new B(t),
+    rpc: fn => Promise.resolve(fn === 'teacher_load' ? { data: null, error: { code: 'PGRST202', message: 'Could not find the function public.teacher_load' } } : { data: [], error: null }) };
+  w.ResizeObserver = class { constructor(cb) { this.cb = cb } observe() {} disconnect() {} };
+} });
+await sleep(300);
+const d2 = dom2.window.document;
+ok(/K1/.test(d2.querySelector('#main').textContent) && /schema\.sql/.test(d2.querySelector('#status').textContent), 'altes Schema: Klasse wird trotzdem angezeigt, Hinweis auf schema.sql');
 process.exit();

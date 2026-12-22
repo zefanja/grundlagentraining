@@ -282,12 +282,24 @@ const SPRINT_COLS = 'id,student_id,d,set_id,correct,errors,kind,medium,mode,in_c
 // „Üben ohne Zeit“ kommt nicht mit (oft die meisten Zeilen); die Ansicht eines Kindes und der Export holen es bei Bedarf.
 const RECENT_DAYS = 70;
 let fullHist = new Set();   // Kinder, deren ganzer Verlauf (400 Tage) schon geladen ist
+const oldSchema = e => ['PGRST202', '42883'].includes(e && e.code) || /could not find the function|schema cache/i.test((e && e.message) || '');
 async function loadClass() {
-  const r = await q(sb.rpc('teacher_load', { p_class: ui.cls, p_days: RECENT_DAYS }), 'Klasse');
+  const res = await sb.rpc('teacher_load', { p_class: ui.cls, p_days: RECENT_DAYS });
+  // Datenbank noch ohne teacher_load (schema.sql nach dem Update noch nicht ausgeführt): wie früher laden
+  const r = res.error && oldSchema(res.error) ? await loadClassOld() : await q(Promise.resolve(res), 'Klasse');
   classes = r.classes || []; ui.cls = r.cls || null;
   students = r.students || []; sprints = r.sprints || [];
   lastAny = new Map((r.last || []).map(x => [x.student_id, x]));
   factCache = {}; fullHist = new Set(); vergleich = null;
+}
+async function loadClassOld() {
+  const classes = await q(sb.from('classes').select('*').order('created_at'), 'Klassen');
+  const c = classes.find(x => x.id === ui.cls) || classes[0];
+  const students = c ? await q(sb.from('students').select('*').eq('class_id', c.id).order('code'), 'Kinder') : [];
+  const ids = students.map(x => x.id);
+  const sprints = ids.length ? await fetchAll(o => sb.from('sprints').select(SPRINT_COLS, o).in('student_id', ids).neq('mode', 'ueben').gte('d', addDays(today(), -400)).order('d').order('created_at')) : [];
+  setStatus('Datenbankschema veraltet: supabase/schema.sql im SQL Editor von Supabase erneut ausführen (Daten bleiben erhalten). Bis dahin lädt die App langsamer.', true);
+  return { classes, cls: c ? c.id : null, students, sprints, last: [] };
 }
 async function loadStudentHistory(s) {
   if (fullHist.has(s.id)) return;
@@ -1211,7 +1223,7 @@ async function boot() {
   const { data } = await sb.auth.getSession();
   if (!data || !data.session) return viewLogin();
   bind();
-  try { await loadClass(); setStatus('Verbunden'); } catch (e) { console.error('Laden', e); $('#main').innerHTML = '<div class="empty">Daten konnten nicht geladen werden. Ist das Schema eingespielt (supabase/schema.sql im SQL Editor)?<br><small>' + esc([e.code, e.message].filter(Boolean).join(' · ')) + '</small></div>'; return; }
+  try { await loadClass(); if (!$('#status').classList.contains('bad')) setStatus('Verbunden'); } catch (e) { console.error('Laden', e); $('#main').innerHTML = '<div class="empty">Daten konnten nicht geladen werden. Ist das Schema eingespielt (supabase/schema.sql im SQL Editor)?<br><small>' + esc([e.code, e.message].filter(Boolean).join(' · ')) + '</small></div>'; return; }
   route();
 }
 boot();
