@@ -1,6 +1,6 @@
 // Import einer Klassenliste: Excel/CSV lesen, zufällige Kürzel, Namen gehen NIE an Supabase,
 // Zuordnungsliste als Druck/PDF und CSV.
-import { JSDOM } from 'jsdom'; import fs from 'fs';
+import { JSDOM } from 'jsdom'; import fs from 'fs'; import { teacherLoad } from './fake_load.mjs';
 const P = new URL('../web/', import.meta.url).pathname;
 const FIX = new URL('./fixtures/', import.meta.url).pathname;
 const ok = (c, m) => { console.log(c ? 'OK  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
@@ -27,7 +27,7 @@ class B { constructor(t) { this.t = t; this.f = []; this.op = 'select'; this.p =
 const blobs = []; let printed = 0;
 const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://app.test/lehrer.html#verwalten', pretendToBeVisual: true, beforeParse(w) {
   w.__fake = { auth: { getSession: async () => ({ data: { session: { user: { id: 't' } } } }), signOut: async () => {} }, from: (t) => new B(t),
-    rpc: (fn, a) => { if (fn !== 'teacher_reminder_info') sent.push(JSON.stringify({ rpc: fn, a })); /* reine Leseabfrage der Verwaltungsseite zählt nicht */ return Promise.resolve({ data: fn === 'teacher_new_pin' ? { pin: String(10000000 + id++) } : [], error: null }); } };
+    rpc: (fn, a) => { if (fn === 'teacher_load') return Promise.resolve({ data: teacherLoad(T, a), error: null }); if (fn !== 'teacher_reminder_info') sent.push(JSON.stringify({ rpc: fn, a })); /* reine Leseabfrage der Verwaltungsseite zählt nicht */ return Promise.resolve({ data: fn === 'teacher_new_pin' ? { pin: String(10000000 + id++) } : [], error: null }); } };
   w.DecompressionStream = globalThis.DecompressionStream; w.Response = globalThis.Response; w.TextDecoder = globalThis.TextDecoder;
   w.ResizeObserver = class { observe() {} disconnect() {} };
   w.print = () => printed++;

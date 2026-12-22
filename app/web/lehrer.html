@@ -276,16 +276,45 @@ async function fetchAll(builderFn) {
   return first.data.concat(...res.map(r => r.data));
 }
 const SPRINT_COLS = 'id,student_id,d,set_id,correct,errors,kind,medium,mode,in_class,solo,skipped,goal,created_at';
-async function loadClasses() { classes = await q(sb.from('classes').select('*').order('created_at'), 'Klassen'); if (!classes.some(c => c.id === ui.cls)) ui.cls = classes[0] ? classes[0].id : null; }
+// Klassen, Kinder der gewählten Klasse, ihre Einträge und „Zuletzt aktiv“ in einer Anfrage (teacher_load im Schema).
+// Einträge: nur was die Übersichten brauchen (letzte Wochen, aktueller Satz, Papier, Tipptests, Einstufungen,
+// letzte App-Unterrichtssprints). Den ganzen Verlauf eines Kindes lädt loadStudentHistory() beim Ansehen nach.
+// „Üben ohne Zeit“ kommt nicht mit (oft die meisten Zeilen); die Ansicht eines Kindes und der Export holen es bei Bedarf.
+const RECENT_DAYS = 70;
+let fullHist = new Set();   // Kinder, deren ganzer Verlauf (400 Tage) schon geladen ist
+const oldSchema = e => ['PGRST202', '42883'].includes(e && e.code) || /could not find the function|schema cache/i.test((e && e.message) || '');
 async function loadClass() {
-  students = []; sprints = []; factCache = {}; uebenLast = null;
-  if (!ui.cls) return;
-  students = await q(sb.from('students').select('*').eq('class_id', ui.cls).order('code'), 'Kinder');
-  const ids = students.map(s => s.id);
-  // „Üben ohne Zeit“ wird nicht mitgeladen (kommt in keiner Übersicht vor, oft die meisten Zeilen):
-  // die Ansicht eines Kindes und der Export holen diese Einträge bei Bedarf nach.
-  if (ids.length) sprints = await fetchAll(o => sb.from('sprints').select(SPRINT_COLS, o).in('student_id', ids).neq('mode', 'ueben').gte('d', addDays(today(), -400)).order('d').order('created_at'));
-  vergleich = null;
+  const res = await sb.rpc('teacher_load', { p_class: ui.cls, p_days: RECENT_DAYS });
+  // Datenbank noch ohne teacher_load (schema.sql nach dem Update noch nicht ausgeführt): wie früher laden
+  const r = res.error && oldSchema(res.error) ? await loadClassOld() : await q(Promise.resolve(res), 'Klasse');
+  classes = r.classes || []; ui.cls = r.cls || null;
+  students = r.students || []; sprints = r.sprints || [];
+  lastAny = new Map((r.last || []).map(x => [x.student_id, x]));
+  factCache = {}; fullHist = new Set(); vergleich = null;
+}
+async function loadClassOld() {
+  const classes = await q(sb.from('classes').select('*').order('created_at'), 'Klassen');
+  const c = classes.find(x => x.id === ui.cls) || classes[0];
+  const students = c ? await q(sb.from('students').select('*').eq('class_id', c.id).order('code'), 'Kinder') : [];
+  const ids = students.map(x => x.id);
+  const sprints = ids.length ? await fetchAll(o => sb.from('sprints').select(SPRINT_COLS, o).in('student_id', ids).neq('mode', 'ueben').gte('d', addDays(today(), -400)).order('d').order('created_at')) : [];
+  setStatus('Datenbankschema veraltet: supabase/schema.sql im SQL Editor von Supabase erneut ausführen (Daten bleiben erhalten). Bis dahin lädt die App langsamer.', true);
+  return { classes, cls: c ? c.id : null, students, sprints, last: [] };
+}
+async function loadStudentHistory(s) {
+  if (fullHist.has(s.id)) return;
+  const cid = ui.cls;
+  let rows;
+  try { rows = await fetchAll(o => sb.from('sprints').select(SPRINT_COLS, o).eq('student_id', s.id).neq('mode', 'ueben').gte('d', addDays(today(), -400)).order('d').order('created_at')); }
+  catch (e) { return; }
+  if (cid !== ui.cls || !stuById(s.id)) return;
+  // Einträge, die während des Ladens dazukamen (z. B. gerade erfasst), bleiben erhalten
+  const maxId = rows.reduce((m, r) => Math.max(m, r.id || 0), 0);
+  sprints = sprints.filter(r => r.student_id !== s.id || (r.id || 0) > maxId)
+    .concat(rows).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+  fullHist.add(s.id);
+  const a = document.activeElement;
+  if (ui.view === 'schueler' && ui.stu === s.id && !(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.id !== 'f-stu')) render();
 }
 
 /* ---------- Berechnungen ---------- */
@@ -383,24 +412,13 @@ async function advanceSet(s) { const done = (s.done || []).concat([{ set: s.set_
 
 /* ---------- Zuletzt aktiv ---------- */
 // Letzter Eintrag je Kind, egal welcher Art (Sprint, Üben, Tipptest, Einstufung, Papier).
-// „Üben ohne Zeit“ wird beim Laden der Klasse weggelassen: je Kind nur der neueste Eintrag, einmal pro Klasse nachgeladen.
-let uebenLast = null;
-async function loadUebenLast() {
-  if (uebenLast) return;
-  const cid = ui.cls, list = students.slice();
-  try {
-    const res = await Promise.all(list.map(s => sb.from('sprints').select('student_id,d,created_at,medium,mode').eq('student_id', s.id).eq('mode', 'ueben').order('d', { ascending: false }).order('created_at', { ascending: false }).limit(1)));
-    if (cid !== ui.cls) return;
-    const m = new Map(); res.forEach((r, i) => { if (!r.error && r.data && r.data[0]) m.set(list[i].id, r.data[0]); });
-    uebenLast = m;
-  } catch (e) { uebenLast = new Map(); }
-  if (ui.view === 'klasse' || ui.view === 'schueler') refreshActivity();
-}
+// lastAny: neuester Eintrag je Kind laut Server (auch „Üben ohne Zeit“ und ältere Einträge, die beim Laden fehlen), kommt mit loadClass().
+let lastAny = null;
 const actWhat = r => r.medium === 'papier' ? 'Papier' + (r.kind === 'K' ? ' (Kontrolle)' : '') : r.mode === 'ueben' ? 'Üben ohne Zeit' : r.mode === 'tipp' ? 'Tipptest' : r.mode === 'einstufung' ? 'Einstufung' : r.solo ? 'Wertungssprint' : r.in_class ? 'Sprint im Unterricht' : 'Sprint zu Hause';
 // Papierwerte trägt die Lehrkraft ein: dort zählt nur das Datum, nicht die Uhrzeit des Eintragens.
 const actKey = r => r.d + (r.medium === 'app' ? String(r.created_at || '') : '');
 function lastActivity(s) {
-  const rows = rowsOf(s.id), u = uebenLast && uebenLast.get(s.id);
+  const rows = rowsOf(s.id), u = lastAny && lastAny.get(s.id);
   let last = null; rows.forEach(r => { if (!last || actKey(r) >= actKey(last)) last = r; });
   if (u && (!last || actKey(u) > actKey(last))) last = u;
   return last ? { r: last, age: dnum(today()) - dnum(last.d), what: actWhat(last) } : null;
@@ -412,7 +430,7 @@ function actTime(r) {
 const actAge = a => a.age <= 0 ? 'heute' + (actTime(a.r) ? ' ' + actTime(a.r) : '') : a.age === 1 ? 'gestern' : 'vor ' + a.age + ' Tagen';
 function actCell(s) {
   const a = lastActivity(s);
-  if (!a) return uebenLast ? '<span class="chip bad">noch nie</span>' : '<span class="muted small">…</span>';
+  if (!a) return lastAny ? '<span class="chip bad">noch nie</span>' : '<span class="muted small">…</span>';
   const tip = fmt(a.r.d) + (actTime(a.r) ? ' ' + actTime(a.r) : '') + ' · ' + a.what + ' · ' + a.r.set_id;
   return `<span class="chip ${a.age <= 0 ? 'ok' : a.age >= 7 ? 'bad' : 'info'}" title="${esc(tip)}">${esc(actAge(a))}</span>`;
 }
@@ -423,13 +441,9 @@ function activityPanel() {
   // am längsten nicht aktiv zuerst, „noch nie“ ganz oben
   const sorted = items.slice().sort((x, y) => (!x.a || !y.a ? !!x.a - !!y.a : actKey(x.a.r).localeCompare(actKey(y.a.r))) || x.s.code.localeCompare(y.s.code));
   const rows = sorted.map(({ s, a }) => `<tr><td class="code"><a href="#schueler" data-act="stu" data-sid="${esc(s.id)}">${esc(s.code)}</a></td><td>${actCell(s)}</td><td>${a ? fmt(a.r.d) + (actTime(a.r) ? ' · ' + esc(actTime(a.r)) : '') : '–'}</td><td>${a ? esc(a.what) : '–'}</td><td class="set">${a ? esc(a.r.set_id) : ''}</td></tr>`).join('');
-  return `<div class="tiles">${grp.map(([l, f]) => tile(uebenLast || l !== 'noch nie' ? items.filter(f).length : '…', l === 'heute' ? 'heute aktiv' : l)).join('')}</div>
+  return `<div class="tiles">${grp.map(([l, f]) => tile(lastAny || l !== 'noch nie' ? items.filter(f).length : '…', l === 'heute' ? 'heute aktiv' : l)).join('')}</div>
     <details class="tbl"><summary>Alle Kinder nach letzter Aktivität (am längsten nicht aktiv zuerst)</summary><div class="scroll"><table><thead><tr><th>Kürzel</th><th>Zuletzt aktiv</th><th>Datum</th><th>Was</th><th>Satz</th></tr></thead><tbody>${rows}</tbody></table></div></details>
     <p class="muted small">Zählt jeder Eintrag in der App (Sprint, Üben ohne Zeit, Tipptest, Einstufung)${P() ? ' und jeder Papierwert' : ''}. Uhrzeit nur bei App-Einträgen.</p>`;
-}
-function refreshActivity() {
-  const p = $('#actpanel'); if (p) p.innerHTML = '<h3>Zuletzt aktiv</h3>' + activityPanel();
-  document.querySelectorAll('.lastact[data-sid]').forEach(td => { const s = stuById(td.dataset.sid); if (s) td.innerHTML = actCell(s); });
 }
 
 /* ---------- Kopf ---------- */
@@ -943,10 +957,10 @@ function render() {
   if (ui.view === 'einstellungen') main.innerHTML = viewEinstellungen();
   else if (ui.view === 'verwalten') { main.innerHTML = viewVerwalten(); if (cls()) loadReminderInfo(cls()); }
   else if (!cls()) main.innerHTML = emptyState();
-  else if (ui.view === 'klasse') { main.innerHTML = viewKlasse(); loadUebenLast(); }
+  else if (ui.view === 'klasse') { main.innerHTML = viewKlasse(); }
   else if (ui.view === 'fakten') { main.innerHTML = viewFakten(); loadFakten(); }
   else if (ui.view === 'auswertung') { if (vergleich && Date.now() - vergleichAt > 300000) vergleich = null; main.innerHTML = viewAuswertung(); chartRO = new ResizeObserver(drawAuswertung); chartRO.observe($('#aw')); loadVergleich(); }
-  else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) { loadStudentFacts(s); loadStudentMemory(s); loadStudentPractice(s); } loadUebenLast(); }
+  else if (ui.view === 'schueler') { main.innerHTML = viewSchueler(); const svg = $('#chart'); if (svg) { chartRO = new ResizeObserver(drawChart); chartRO.observe(svg.parentElement); } const s = stuById(ui.stu); if (s) { loadStudentHistory(s); loadStudentFacts(s); loadStudentMemory(s); loadStudentPractice(s); } }
   else main.innerHTML = viewErfassen();
   saveUi();   // nach dem Aufbau: die Ansicht eines Kindes legt ui.stu erst fest
 }
@@ -1071,7 +1085,7 @@ function bind() {
       else if (act === 'delcls') {
         const k = classes.find(x => x.id === b.dataset.cid); if (!k) return;
         if (!await ask('Klasse „' + k.name + '“ mit allen Kindern und Einträgen endgültig löschen?', 'Löschen')) return;
-        await q(sb.from('classes').delete().eq('id', k.id), 'Klasse'); await loadClasses(); await loadClass(); render();
+        await q(sb.from('classes').delete().eq('id', k.id), 'Klasse'); await loadClass(); render();
       }
       else if (act === 'addstu') {
         const codes = [...new Set($('#n-stu').value.split(/\n/).map(x => x.trim()).filter(Boolean))].filter(c => !students.some(s => s.code.toLowerCase() === c.toLowerCase()));
@@ -1112,12 +1126,12 @@ function bind() {
         if (!window.DemoData) return toast('demo.js wurde nicht geladen');
         b.disabled = true; const demo = window.DemoData.build(8); let first = null;
         for (const [i, k] of demo.entries()) { toast('Lade ' + k.name + ' (' + (i + 1) + '/' + demo.length + ') …'); const r = await q(sb.rpc('teacher_demo_load', { p: k }), 'Demodaten'); first = first || r.class; }
-        await loadClasses(); ui.cls = first || ui.cls; pins = {}; imp = null; roster = null; await loadClass();
+        ui.cls = first || ui.cls; pins = {}; imp = null; roster = null; await loadClass();
         toast('Demodaten geladen: ' + demo.map(k => k.name).join(' und ')); location.hash = 'auswertung'; route();
       }
       else if (act === 'demo-clear') {
         if (!await ask('Alle Demo-Klassen mit ihren Kindern und Werten löschen? Deine echten Klassen bleiben unverändert.', 'Demo löschen')) return;
-        const r = await q(sb.rpc('teacher_demo_clear'), 'Demodaten'); await loadClasses(); pins = {}; await loadClass(); render(); toast((r && r.deleted || 0) + ' Demo-Klasse(n) entfernt');
+        const r = await q(sb.rpc('teacher_demo_clear'), 'Demodaten'); pins = {}; await loadClass(); render(); toast((r && r.deleted || 0) + ' Demo-Klasse(n) entfernt');
       }
       else if (act === 'roster-print' && roster) printRoster();
       else if (act === 'roster-csv' && roster) csvRoster();
@@ -1209,7 +1223,7 @@ async function boot() {
   const { data } = await sb.auth.getSession();
   if (!data || !data.session) return viewLogin();
   bind();
-  try { await loadClasses(); await loadClass(); setStatus('Verbunden'); } catch (e) { console.error('Laden', e); $('#main').innerHTML = '<div class="empty">Daten konnten nicht geladen werden. Ist das Schema eingespielt (supabase/schema.sql im SQL Editor)?<br><small>' + esc([e.code, e.message].filter(Boolean).join(' · ')) + '</small></div>'; return; }
+  try { await loadClass(); if (!$('#status').classList.contains('bad')) setStatus('Verbunden'); } catch (e) { console.error('Laden', e); $('#main').innerHTML = '<div class="empty">Daten konnten nicht geladen werden. Ist das Schema eingespielt (supabase/schema.sql im SQL Editor)?<br><small>' + esc([e.code, e.message].filter(Boolean).join(' · ')) + '</small></div>'; return; }
   route();
 }
 boot();

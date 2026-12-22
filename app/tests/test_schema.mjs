@@ -498,3 +498,28 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
   const sv = (await as('anon',null,`select student_save($1,'sprint','A1',5,0,'[]'::jsonb) j`,[tok]))[0].j;
   ok((await db.query(`select goal from sprints where id = $1`,[sv.id])).rows[0].goal === 40, 'student_save speichert das Ziel mit dem Sprint');
 }
+// teacher_load: alles für den Start der Lehrer-App in einer Anfrage, nur eigene Klassen, schmale Auswahl der Einträge
+{
+  const [c] = await as('authenticated',T1,`insert into classes(name) values ('LD') returning id`);
+  const [k] = await as('authenticated',T1,`insert into students(class_id,code,since) values ($1,'L1',local_today()-20) returning id`,[c.id]);
+  const add = (d, medium, mode, inc, n) => db.query(`insert into sprints(student_id,d,set_id,correct,errors,kind,medium,mode,in_class) select $1, local_today()-$2::int, 'A1', 10, 0, 'T', $3, $4, $5 from generate_series(1,$6)`, [k.id, d, medium, mode, inc, n]);
+  await add(5, 'app', 'sprint', false, 3);     // aktuell: kommt mit
+  await add(200, 'app', 'sprint', false, 4);   // alt, zu Hause: nur im Verlauf
+  await add(200, 'app', 'sprint', true, 12);   // alt, Unterricht: nur die letzten 10
+  await add(250, 'papier', 'sprint', true, 1); // Papier: immer
+  await add(300, 'app', 'tipp', false, 1);     // Tipptest: immer
+  await add(500, 'app', 'tipp', false, 1);     // älter als 400 Tage: nie
+  await add(1, 'app', 'ueben', false, 5);      // Üben: nur als letzter Eintrag
+  await db.exec(`update students set since_sprint = (select max(id) from sprints) where id = '${k.id}'`);   // Satz begann nach diesen Einträgen
+  const j = (await as('authenticated',T1,`select teacher_load($1, 70) j`,[c.id]))[0].j;
+  ok(j.cls === c.id && j.students.length === 1 && j.students[0].code === 'L1', 'teacher_load: gewählte Klasse mit Kindern');
+  ok(j.classes.some(x => x.id === c.id) && j.classes.every(x => x.teacher === T1), 'teacher_load: nur eigene Klassen');
+  const by = (f) => j.sprints.filter(f).length;
+  ok(j.sprints.length === 3 + 10 + 1 + 1, 'teacher_load: aktuelle, letzte 10 Unterricht, Papier, Tipptest (' + j.sprints.length + ')');
+  ok(by(r => r.mode === 'ueben') === 0 && by(r => r.medium === 'app' && r.mode === 'sprint' && !r.in_class) === 3, 'teacher_load: ohne Üben und ohne alte Sprints zu Hause');
+  ok(j.sprints.every((r, i, a) => i === 0 || a[i - 1].d <= r.d), 'teacher_load: nach Datum sortiert');
+  ok(j.last.length === 1 && j.last[0].mode === 'ueben', 'teacher_load: neuester Eintrag je Kind auch aus Üben');
+  const o = (await as('authenticated',T2,`select teacher_load($1) j`,[c.id]))[0].j;
+  ok(o.cls !== c.id && !o.students.some(s => s.id === k.id) && !o.classes.some(x => x.id === c.id), 'teacher_load: fremde Klasse nicht lesbar');
+  let e3 = null; try { await as('anon',null,`select teacher_load(null)`); } catch (x) { e3 = x; } ok(!!e3, 'teacher_load: anon nicht erlaubt');
+}

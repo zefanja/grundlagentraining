@@ -2,7 +2,7 @@
 // und die Ansicht „Auswertung“ der Lehrer-App im simulierten Browser.
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { JSDOM } from 'jsdom'; import fs from 'fs';
+import { JSDOM } from 'jsdom'; import fs from 'fs'; import { teacherLoad } from './fake_load.mjs';
 const P = new URL('../', import.meta.url).pathname;
 const ok = (c, m) => { console.log(c ? 'OK  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -71,6 +71,7 @@ class B { constructor(t) { this.t = t; this.f = []; this.op = 'select'; }
   then(res, rej) { const m = T[this.t].filter((r) => this.f.every((f) => f(r))); return Promise.resolve({ data: this.rng ? m.slice(this.rng[0], this.rng[1] + 1) : m, error: null, count: this.cnt ? m.length : null }).then(res, rej); } }
 const rpc = (fn, a) => {
   rpcCalls.push(fn);
+  if (fn === 'teacher_load') return teacherLoad(T, a);
   if (fn === 'teacher_demo_load') {
     const c = { id: 'c' + id++, name: a.p.name, join_code: 'D', created_at: String(id), schedule: a.p.schedule, is_demo: true, paper: !!a.p.paper }; T.classes.push(c);
     a.p.students.forEach((s) => { const sid = 's' + id++; T.students.push({ id: sid, class_id: c.id, code: s.code, grp: s.grp, write_rate: s.write_rate, tap_rate: s.tap_rate, goal_paper: 0, goal_app: 0, set_id: s.set_id, stage: s.stage, since: s.since, done: s.done, diag: s.diag, has_pin: false });

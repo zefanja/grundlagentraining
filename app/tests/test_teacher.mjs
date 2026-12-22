@@ -1,4 +1,4 @@
-import { JSDOM } from 'jsdom'; import fs from 'fs';
+import { JSDOM } from 'jsdom'; import fs from 'fs'; import { teacherLoad } from './fake_load.mjs';
 const P=new URL('../web/', import.meta.url).pathname;
 let html=fs.readFileSync(P+'lehrer.html','utf8');
 html=html.replace('<script src="config.js"></script>','<script>window.SPRINT_CONFIG={supabaseUrl:"https://x.test",supabaseAnonKey:"k"}</script>')
@@ -28,7 +28,7 @@ class B{constructor(t){this.t=t;this.f=[];this.op='select';this.p=null;this.one=
   if(this.op==='delete'){T[this.t]=tb.filter(r=>!m.includes(r));return m}
   this.total=m.length; let out=this.rng?m.slice(this.rng[0],this.rng[1]+1):m; if(this.lim!=null) out=out.slice(0,this.lim); return this.head?null:out}
  then(res,rej){const data=this.exec();return Promise.resolve({data,error:null,count:this.cnt?this.total:null}).then(res,rej)}}
-const rpcs={teacher_reminder_info:a=>({secret:'abc123geheim',students:1}),teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return a.p_correct===41?{ok:true,id:9999,student:{advanced:'set',checks:['M4'],set_id:'A7',stage:1,since:today,since_sprint:9999,done:[{set:'A6',d:today,checks:[]}]}}:{ok:true}},teacher_new_pin:a=>{calls.push('pin:'+a.p_student);return{pin:'0'+String(1000000+id++).slice(-7)}},
+const rpcs={teacher_load:a=>{calls.push('load');return teacherLoad(T,a)},teacher_reminder_info:a=>({secret:'abc123geheim',students:1}),teacher_open_window:a=>{calls.push('open:'+a.p_minutes);return{until:new Date(Date.now()+a.p_minutes*60000).toISOString()}},teacher_close_window:a=>{calls.push('close');return{ok:true}},teacher_paper:a=>{calls.push('paper:'+JSON.stringify(a));return a.p_correct===41?{ok:true,id:9999,student:{advanced:'set',checks:['M4'],set_id:'A7',stage:1,since:today,since_sprint:9999,done:[{set:'A6',d:today,checks:[]}]}}:{ok:true}},teacher_new_pin:a=>{calls.push('pin:'+a.p_student);return{pin:'0'+String(1000000+id++).slice(-7)}},
  teacher_fact_stats:a=>[{fact:'G2|3·7',set_id:'G2',n:10,errors:5,median_ms:4200,e_fakt:3,e_stelle:2,e_vz:0},{fact:'D3|2·4',set_id:'D3',n:8,errors:4,median_ms:5000,e_fakt:1,e_stelle:3,e_vz:0},{fact:'N2|3·4',set_id:'N2',n:6,errors:3,median_ms:3000,e_fakt:0,e_stelle:0,e_vz:2},{fact:'7 · 8',set_id:'M7',n:12,errors:4,median_ms:3800},{fact:'56 : 8',set_id:'M7',n:6,errors:1,median_ms:3100},{fact:'4 · 6',set_id:'M5',n:9,errors:0,median_ms:1200},{fact:'8 + 5',set_id:'A6',n:5,errors:1,median_ms:2400}]};
 const dom=new JSDOM(html,{runScripts:'dangerously',url:'https://app.test/lehrer.html#erfassen',pretendToBeVisual:true,beforeParse(w){
  w.__fake={auth:{getSession:async()=>({data:{session:{user:{id:'t'}}}}),signOut:async()=>{}},from:t=>new B(t),rpc:(fn,a)=>Promise.resolve({data:rpcs[fn](a),error:null})};
