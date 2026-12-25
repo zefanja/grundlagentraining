@@ -370,11 +370,24 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
   j = await save(20, 0, (await start()).ticket); await age(3);
   j = await save(21, 0, (await start()).ticket);
   ok(j.student.advanced === 'stage' && (await stu()).stage === 2, '2 Wertungssprints fehlerfrei: weiter zu Flüssigkeit');
+  // Akquisition gelockert: 2× Ziel mit höchstens 1 Fehler reicht auch (Ziel 30)
+  const acq = async (...v) => { await db.exec(`update students set stage = 1, since_sprint = (select max(id) from sprints) where id = '${a.id}'`);
+    let r; for (const [c, e] of v) { await db.exec(`update solo_tickets set created_at = created_at - interval '1 day' where student_id = '${a.id}'`); r = await save(c, e, (await start()).ticket); } return r.student.advanced; };
+  ok(await acq([41, 0], [36, 1]) === 'stage', 'Akquisition: 2× Ziel mit höchstens 1 Fehler reicht');
+  ok(await acq([29, 1], [36, 1]) === null, 'Akquisition: 1 Fehler unter dem Ziel reicht nicht');
+  ok(await acq([36, 1], [38, 2]) === null, 'Akquisition: 2 Fehler reichen nicht');
   // Kontrolle zählt nur in der Schule
   await db.exec(`update solo_tickets set created_at = created_at - interval '1 day' where student_id = '${a.id}'`);
   await db.exec(`update students set done = '[{"set":"M1","d":"${addDaysSql(-7)}","checks":[]}]' where id = '${a.id}'`);
   j = await save(40, 0, (await start()).ticket);
   ok(j.solo && j.student.checks.length === 0 && (await stu()).done[0].checks.length === 0, 'Wertungssprint mit Ziel besteht keine Kontrolle');
+  // Schalter pro Klasse: Wertungssprints zählen als Kontrolle
+  await as('authenticated',T1,`update classes set solo_checks = true where id=$1`,[k.id]); await age(24);
+  j = await save(29, 0, (await start()).ticket); ok(j.solo && j.student.checks.length === 0, 'Schalter an: unter Ziel besteht nicht');
+  await age(24); j = await save(40, 2, (await start()).ticket);
+  ok(j.solo && JSON.stringify(j.student.checks) === '["M1"]', 'Schalter an: Wertungssprint besteht die Kontrolle');
+  await as('authenticated',T1,`update classes set solo_checks = false where id=$1`,[k.id]);
+  await db.exec(`update students set done = '[{"set":"M1","d":"${addDaysSql(-7)}","checks":[]}]' where id = '${a.id}'`);
   await as('authenticated',T1,`select teacher_open_window($1,12)`,[k.id]);
   ok((await start()).error === 'window', 'Unterrichtsfenster offen: kein Wertungssprint nötig');
   j = await save(40, 0, null);
@@ -387,7 +400,7 @@ function addDaysSql(n) { const d = new Date(Date.now() + n * 864e5); return new 
   ee = null; try { await as('anon',null,`select * from solo_tickets`); } catch (x) { ee = x; } ok(!!ee, 'anon kann solo_tickets nicht lesen');
   ee = null; try { await as('authenticated',T1,`select * from solo_tickets`); } catch (x) { ee = x; } ok(!!ee, 'Lehrkraft kann solo_tickets nicht direkt lesen');
   ee = null; try { await as('anon',null,`select _solo_info($1)`,[a.id]); } catch (x) { ee = x; } ok(!!ee, 'anon cannot call _solo_info');
-  ok((await as('authenticated',T1,`select solo from sprints where student_id=$1 and solo`,[a.id])).length === 4, 'Lehrkraft sieht Kennzeichnung solo');
+  ok((await as('authenticated',T1,`select solo from sprints where student_id=$1 and solo`,[a.id])).length === 12, 'Lehrkraft sieht Kennzeichnung solo');
 }
 
 // ---- Einstufung ----

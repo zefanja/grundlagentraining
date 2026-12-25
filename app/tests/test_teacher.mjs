@@ -141,6 +141,24 @@ const sel=d.querySelector('#stutab tr[data-sid=s2] select[data-f=set_id]');sel.v
 ok(T.students.find(s=>s.id==='s2').set_id==='A7','student set updated');
 {const so=d.querySelector('#stutab tr[data-sid=s2] select[data-f=solo_per_day]');ok(so&&so.value==='0','Wertungssprints: Auswahl, Standard aus');so.value='2';so.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(50);
 ok(T.students.find(s=>s.id==='s2').solo_per_day===2,'Wertungssprints 2/Tag gespeichert');}
+// Kontrollen mit Wertungssprints (Schalter pro Klasse) und Begründung bei Stillstand
+{ const cb=()=>d.querySelector('input[data-act=solochecks]'); ok(cb()&&!cb().checked,'Schalter Kontrollen: Standard aus');
+  const reload=async()=>{d.querySelector('#f-cls').dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(80);};
+  const pick=async()=>{await go('schueler');const f=d.querySelector('#f-stu');f.value='s2';f.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(80);};
+  const s2=T.students.find(x=>x.id==='s2'), keep={...s2}, n=T.sprints.length;
+  const sp=(c,e)=>T.sprints.push({id:id++,student_id:'s2',d:today,set_id:'A5',correct:c,errors:e,kind:'T',medium:'app',mode:'sprint',in_class:true,solo:true,goal:30,created_at:today+'z'+id});
+  Object.assign(s2,{set_id:'A5',stage:1,since:add(today,-15),since_sprint:0,done:[{set:'A4',d:add(today,-15),checks:[]}]});
+  sp(40,0); sp(38,2); await go('verwalten'); await reload(); await pick();
+  ok(/Stillstand seit 15 Tagen/.test(d.body.textContent)&&/Zuletzt 38 richtig, 2 Fehler; es fehlen noch 2 passende/.test(d.querySelector('#why').textContent),'Stillstand mit Grund: '+d.querySelector('#why').textContent);
+  ok(/A4 offen \(blockiert den nächsten Satz nicht\).*Wertungssprints \(selbst\) zählen dafür in dieser Klasse nicht/.test(d.querySelector('#whychk').textContent),'Kontrolle offen mit Grund');
+  await go('verwalten'); cb().checked=true; cb().dispatchEvent(new w.Event('change',{bubbles:true})); await sleep(80);
+  ok(T.classes[0].solo_checks===true&&cb().checked,'Schalter gespeichert');
+  sp(40,0); await reload(); await pick();
+  ok(/fehlt noch 1 passender/.test(d.querySelector('#why').textContent)&&/oder ein Wertungssprint/.test(d.querySelector('#whychk').textContent),'noch 1 Sprint; Wertungssprint reicht für die Kontrolle');
+  sp(34,1); await reload(); await go('verwalten'); await pick();
+  ok(/2× sicher/.test(d.body.textContent)&&!d.querySelector('#why'),'40/0 und 34/1 bei Ziel 30: Akquisition geschafft');
+  T.sprints.length=n; Object.assign(s2,keep); T.classes[0].solo_checks=false; await reload();
+  const f=d.querySelector('#f-stu');f.value='s1';f.dispatchEvent(new w.Event('change',{bubbles:true}));await sleep(50); }
 await go('erfassen');click('[data-act=set][data-sid=s1]');await sleep(100);
 ok(T.students[0].set_id==='M6'&&T.students[0].done.length===2,'advance set');
 // Freigabe
