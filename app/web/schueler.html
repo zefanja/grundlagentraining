@@ -703,7 +703,7 @@ function viewResult(correct, errors, wrong, yesNoWrong, saving, inClass) {
   saving.then(() => {
     const a = lastAdvance, el = $('#adv'); if (!a || !el) return;
     const m = [];
-    if (a.advanced === 'stage') m.push('<b>Zweimal ohne Fehler!</b> Ab jetzt geht es um Tempo: Flüssigkeit in ' + S.esc(a.set_id) + '.');
+    if (a.advanced === 'stage') m.push('<b>Zweimal sicher!</b> Ab jetzt geht es um Tempo: Flüssigkeit in ' + S.esc(a.set_id) + '.');
     if (a.advanced === 'set') m.push('<b>Satz geschafft!</b> Weiter geht es mit ' + S.esc(a.set_id) + ': ' + S.esc(S.setName(a.set_id)) + '.');
     if (a.advanced === 'fertig') m.push('<b>Du hast alle Sätze geschafft!</b>');
     if ((a.checks || []).length) m.push('Wiederholung bestanden: ' + a.checks.map(S.esc).join(', ') + ' sitzt noch.');
