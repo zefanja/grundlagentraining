@@ -371,25 +371,40 @@ function status(s, src) {
   const last2 = m => cur.filter(r => r.medium === m).slice(-2);
   // Jeder Sprint zählt mit dem Ziel, das beim Speichern galt (r.goal); ältere Einträge ohne gespeichertes Ziel: aktuelles Ziel
   const met = m => { const l = last2(m), g = m === 'app' ? gA : gP; return s.stage === 2 && l.length === 2 && l.every(r => r.correct >= (r.goal || g) && r.errors <= 2); };
-  const acc = m => { const l = last2(m); return s.stage === 1 && l.length === 2 && l.every(r => r.errors === 0); };
+  // Akquisition (wie _advance im Schema): zweimal 0 Fehler oder zweimal Ziel mit höchstens 1 Fehler
+  const fast1 = r => r.correct >= (r.goal || (r.medium === 'app' ? gA : gP)) && r.errors <= 1;
+  const acc = m => { const l = last2(m); return s.stage === 1 && l.length === 2 && (l.every(r => r.errors === 0) || l.every(fast1)); };
   const days = dnum(today()) - dnum(s.since);
   const st = { rows, cur, gP, gA, days, metP: met('papier'), metA: met('app'), acc: acc('papier') || acc('app') };
   st.met = st.metP || st.metA; st.stall = !st.met && !st.acc && days >= 14; st.due = dueChecks(s);
+  // Wie viele passende Sprints fehlen noch? 1, wenn der letzte schon passt (Papier und App getrennt), sonst 2
+  const good = r => s.stage === 1 ? r.errors === 0 || fast1(r) : r.correct >= (r.goal || (r.medium === 'app' ? gA : gP)) && r.errors <= 2;
+  st.missing = ['papier', 'app'].some(m => last2(m).slice(-1).some(good)) ? 1 : 2;
   st.lastP = rows.filter(r => r.medium === 'papier').slice(-1)[0] || null;
   st.lastA = rows.filter(r => r.medium === 'app' && r.in_class).slice(-1)[0] || null;
   st.home7 = rows.filter(r => r.medium === 'app' && !r.in_class && dnum(today()) - dnum(r.d) < 7).length;
   return st;
 }
+// Was fehlt bis zur nächsten Stufe bzw. zum nächsten Satz?
+function whyText(s, st) {
+  const g = P() ? 'Zielwert' : 'mindestens ' + st.gA + ' richtigen Aufgaben';
+  const rule = s.stage === 1 ? `2 Sprints in Folge mit 0 Fehlern oder 2 in Folge mit ${g} und höchstens 1 Fehler` : `2 Sprints in Folge mit ${g} und höchstens 2 Fehlern`;
+  const l = st.cur.slice(-1)[0];
+  return `Bis ${s.stage === 1 ? 'zur Stufe Flüssigkeit' : 'zum nächsten Satz'}: ${rule}. ` + (l ? `Zuletzt ${l.correct} richtig, ${l.errors} Fehler; es ${st.missing === 1 ? 'fehlt noch 1 passender Sprint' : 'fehlen noch 2 passende Sprints'}.` : `Noch kein zählender Sprint in ${s.set_id} in dieser Stufe.`);
+}
+// Womit besteht das Kind eine fällige Kontrolle? (Schalter „Wertungssprints zählen als Kontrolle“ pro Klasse)
+const soloChecks = () => !!(cls() && cls().solo_checks);
+const checkRule = () => `${P() ? 'ein Papier-Sprint oder ' : ''}ein App-Sprint im Unterricht${soloChecks() ? ' oder ein Wertungssprint' : ''} mit Zielwert und höchstens 2 Fehlern, egal in welchem Satz${soloChecks() ? '' : '. Wertungssprints (selbst) zählen dafür in dieser Klasse nicht'}`;
 function hints(s, st, btn) {
   let h = '';
   if (st.met) h += `<span class="chip ok">Kriterium erreicht${st.metP && st.metA ? '' : st.metA ? ' (App)' : ' (Papier)'}</span>${btn ? `<button class="sm" data-act="set" data-sid="${esc(s.id)}">Weiter zu ${esc(S.nextSet(s.set_id))}</button>` : ''}`;
-  if (st.acc) h += `<span class="chip ok">2× fehlerfrei</span>${btn ? `<button class="sm" data-act="stage" data-sid="${esc(s.id)}">Weiter zu Flüssigkeit</button>` : ''}`;
-  if (st.stall) h += `<span class="chip bad">Stillstand seit ${st.days} Tagen</span>`;
+  if (st.acc) h += `<span class="chip ok">2× sicher</span>${btn ? `<button class="sm" data-act="stage" data-sid="${esc(s.id)}">Weiter zu Flüssigkeit</button>` : ''}`;
+  if (st.stall) h += `<span class="chip bad" title="${esc(whyText(s, st))}">Stillstand seit ${st.days} Tagen</span>`;
   if (placeOpen(s)) h += `<span class="chip info" title="Das Kind macht in der App zuerst die Einstufung für dieses Modul">Einstufung offen</span>`;
   const td = tapDue(s);
   if (td === 'schnell') h += `<span class="chip info" title="Drei Unterrichtssprints in der App hintereinander mindestens 25 % über dem Ziel. Beim nächsten Öffnen macht das Kind einen neuen Tipptest.">Ziel prüfen: Tipptest folgt</span>`;
   else if (td && td !== 'erst') h += `<span class="chip" title="Das Kind macht beim nächsten Öffnen der App einen neuen Tipptest (${esc(TAP_WHY[td])}).">Tipptest fällig</span>`;
-  st.due.forEach(d => { h += d.late ? `<span class="chip bad" title="Seit mehr als 7 Tagen fällig: noch kein Sprint mit Zielwert">Kontrolle ${esc(d.set)} überfällig</span>` : `<span class="chip info" title="Wird automatisch bestanden, sobald ein Sprint das Ziel erreicht">Kontrolle ${esc(d.set)} fällig</span>`; });
+  st.due.forEach(d => { h += d.late ? `<span class="chip bad" title="Seit mehr als 7 Tagen fällig. Zum Bestehen reicht ${esc(checkRule())}.">Kontrolle ${esc(d.set)} überfällig</span>` : `<span class="chip info" title="Zum Bestehen reicht ${esc(checkRule())}.">Kontrolle ${esc(d.set)} fällig</span>`; });
   return h || '<span class="muted small">–</span>';
 }
 // Automatischer Wechsel / bestandene Kontrolle vom Server übernehmen und melden
@@ -398,7 +413,7 @@ function announce(s, a) {
   Object.assign(s, { set_id: a.set_id, stage: a.stage, since: a.since, since_sprint: a.since_sprint, done: a.done });
   if (a.placed) s.placed = a.placed;
   const msg = [];
-  if (a.advanced === 'stage') msg.push(s.code + ': 2× fehlerfrei → jetzt Flüssigkeit in ' + s.set_id);
+  if (a.advanced === 'stage') msg.push(s.code + ': 2× sicher → jetzt Flüssigkeit in ' + s.set_id);
   if (a.advanced === 'set') msg.push(s.code + ': ' + was + ' geschafft → weiter mit ' + s.set_id);
   if (a.advanced === 'fertig') msg.push(s.code + ': alle Sätze geschafft!');
   (a.checks || []).forEach(x => msg.push(s.code + ': Kontrolle ' + x + ' bestanden'));
@@ -518,7 +533,7 @@ function viewKlasse() {
   const mx = Math.max(...Object.values(counts));
   const bars = S.IDS.filter(id => counts[id]).map(id => `<div class="rowbar"><span class="set">${id}</span><div><div class="b" style="width:${counts[id] / mx * 100}%" title="${esc(S.setName(id))}"></div></div><span class="num">${counts[id]}</span></div>`).join('');
   const rows = list.map(({ s, st }) => `<tr><td class="code"><a href="#schueler" data-act="stu" data-sid="${esc(s.id)}">${esc(s.code)}</a></td><td>${esc(s.grp)}</td><td><span class="set">${esc(s.set_id)}</span> <span class="muted small">${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'}</span></td><td class="num">${st.days}</td>${P() ? `<td class="num">${st.lastP ? st.lastP.correct + ' / ' + st.gP : '– / ' + st.gP}</td>` : ''}<td class="num app">${st.lastA ? (st.lastA.solo ? '◇ ' : '') + st.lastA.correct + ' / ' + st.gA : '–'}</td><td class="num">${st.home7}</td><td class="lastact" data-sid="${esc(s.id)}">${actCell(s)}</td><td>${hints(s, st, true)}</td></tr>`).join('');
-  return classDeviation() + `<div class="panel" style="margin-bottom:24px" id="actpanel"><h3>Zuletzt aktiv</h3>${activityPanel()}</div><div class="grid2" style="margin-bottom:24px"><div class="panel"><h3>Kinder pro Satz</h3>${bars}</div><div class="panel"><h3>So liest du die Tabelle</h3><p class="small">„Tage“ zählt seit Beginn des aktuellen Satzes bzw. der Stufe. ${P() ? 'Papier und App stehen getrennt, jeweils letzter Wert / Ziel. Für das Kriterium zählen nur Papier und App-Sprints im Unterrichtsfenster.' : 'App: letzter Unterrichtssprint / Ziel. Für das Kriterium zählen nur App-Sprints im Unterrichtsfenster.'}${students.some(x => x.solo_per_day) ? ' Bei Kindern mit Wertungssprints (◇) zählen auch diese, aber nicht als Kontrolle.' : ''} „Geübt 7 T.“ = freiwillige App-Sprints außerhalb des Unterrichts in den letzten 7 Tagen.</p><button data-act="csv">Klasse als CSV exportieren</button></div></div>
+  return classDeviation() + `<div class="panel" style="margin-bottom:24px" id="actpanel"><h3>Zuletzt aktiv</h3>${activityPanel()}</div><div class="grid2" style="margin-bottom:24px"><div class="panel"><h3>Kinder pro Satz</h3>${bars}</div><div class="panel"><h3>So liest du die Tabelle</h3><p class="small">„Tage“ zählt seit Beginn des aktuellen Satzes bzw. der Stufe. ${P() ? 'Papier und App stehen getrennt, jeweils letzter Wert / Ziel. Für das Kriterium zählen nur Papier und App-Sprints im Unterrichtsfenster.' : 'App: letzter Unterrichtssprint / Ziel. Für das Kriterium zählen nur App-Sprints im Unterrichtsfenster.'}${students.some(x => x.solo_per_day) ? ' Bei Kindern mit Wertungssprints (◇) zählen auch diese' + (soloChecks() ? ', auch als Kontrolle.' : ', aber nicht als Kontrolle.') : ''} „Geübt 7 T.“ = freiwillige App-Sprints außerhalb des Unterrichts in den letzten 7 Tagen.</p><button data-act="csv">Klasse als CSV exportieren</button></div></div>
   <div class="scroll"><table><thead><tr><th>Kürzel</th><th>Gr.</th><th>Satz · Stufe</th><th class="num">Tage</th>${P() ? '<th class="num">Papier</th>' : ''}<th class="num">App (Unterricht)</th><th class="num">Geübt 7 T.</th><th>Zuletzt aktiv</th><th>Hinweise</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function viewSchueler() {
@@ -531,6 +546,7 @@ function viewSchueler() {
   const ent = rowsOf(s.id).slice().reverse().slice(0, 40).map(r => `<tr><td>${fmt(r.d)}</td><td>${r.medium === 'app' ? '<span class="app">App</span>' + (r.mode === 'sprint' ? (r.solo ? ' · Wertungssprint (selbst)' : r.in_class ? ' · Unterricht' : ' · geübt') : '') : 'Papier'}${r.kind === 'K' ? ' · Kontrolle' : ''}${r.mode !== 'sprint' ? ' · ' + (r.mode === 'tipp' ? 'Tipptest' : r.mode === 'einstufung' ? 'Einstufung (30 s) · ' + (r.skipped ? 'übersprungen' : 'Start hier') : 'Üben') : ''}</td><td class="set">${esc(r.set_id)}</td><td class="num">${r.correct}</td><td class="num">${r.errors}</td><td><button class="sm warn" data-act="delrow" data-id="${r.id}" aria-label="Eintrag löschen">✕</button></td></tr>`).join('');
   return `<div class="bar"><select id="f-stu" aria-label="Kind">${opts}</select><span><span class="set">${esc(s.set_id)}</span> ${esc(S.setName(s.set_id))} · ${s.stage === 1 ? 'Akquisition' : 'Flüssigkeit'} seit ${fmt(s.since)}</span><span class="muted">Gruppe ${esc(s.grp)} · ${P() ? `Ziel Papier ${st.gP} · ` : ''}<span class="app">Ziel App ${st.gA}</span>${s.solo_per_day ? ` · Wertungssprints ${s.solo_per_day}/Tag` : ''}</span><span>Zuletzt aktiv: <span class="lastact" data-sid="${esc(s.id)}">${actCell(s)}</span></span></div>
   <div class="bar">${hints(s, st, true)} ${s.stage === 1 && !st.acc ? `<button class="sm" data-act="stage" data-sid="${esc(s.id)}">Manuell: weiter zu Flüssigkeit</button>` : ''} ${!st.met ? `<button class="sm" data-act="set" data-sid="${esc(s.id)}">Manuell: Satz abschließen</button>` : ''}</div>
+  ${st.met || st.acc ? '' : `<p class="small" id="why">${esc(whyText(s, st))}</p>`}${st.due.length ? `<p class="small" id="whychk">Kontrolle ${st.due.map(x => esc(x.set)).join(', ')} offen (blockiert den nächsten Satz nicht). Zum Bestehen reicht ${esc(checkRule())}.</p>` : ''}
   <div class="panel" style="margin-bottom:24px"><h3>Richtige Aufgaben pro Minute</h3><div>${P() ? '<span class="key"><i style="background:var(--teal)"></i>Papier</span>' : ''}<span class="key"><i style="background:var(--app)"></i>App${P() ? '' : ' (Unterrichtssprint)'}</span>${s.solo_per_day || rowsOf(s.id).some(r => r.solo) ? '<span class="key">◇ Wertungssprint (selbst)</span>' : ''}<span class="key">○ in der App geübt (zählt nicht)</span><span class="key">gestrichelt: ${P() ? 'Ziele' : 'Ziel'} · senkrecht: Satzwechsel</span></div><div class="fig"><svg id="chart" role="img" aria-label="Verlauf der Sprintwerte"></svg></div></div>
   <div class="grid2">
     <div><h3>Schwächste Aufgaben in der App (60 Tage)</h3><div id="stufacts" class="muted small">Lädt…</div>
@@ -539,7 +555,7 @@ function viewSchueler() {
       <h3 style="margin-top:24px">Einstufung</h3><p class="small">${skippedSets(s).length ? 'Übersprungen: <b>' + skippedSets(s).map(esc).join(', ') + '</b> (keine Kontrollen, bleiben in der Wiederholung).' : 'Noch keine Sätze übersprungen.'} ${placeOpen(s) ? '<span class="chip info">Einstufung offen</span>' : ''}</p>
       <p class="muted small">Zu Beginn jedes Moduls macht das Kind in der App pro Satz einen 30-Sekunden-Sprint (mindestens halbes Ziel, mindestens 95 % richtig = übersprungen). Jeder Satz hat nur einen Versuch.</p>
       ${placeOpen(s) ? '' : `<button class="sm" data-act="replace" data-sid="${esc(s.id)}">Einstufung für Modul ${esc(s.set_id[0])} neu freigeben (zurück auf ${esc(s.set_id[0])}1)</button>`}
-      <h3 style="margin-top:24px">Abgeschlossene Sätze und Kontrollen</h3><p class="muted small">Stufen- und Satzwechsel passieren automatisch. Eine fällige Kontrolle (7, 14, 28 Tage) gilt als bestanden, sobald ein zählender Sprint das Ziel erreicht (höchstens 2 Fehler). Mit den Knöpfen kannst du von Hand eingreifen.</p>${done ? `<div class="scroll"><table><thead><tr><th>Satz</th><th>Abgeschlossen</th><th>Kontrollen</th><th>Nächste</th><th></th></tr></thead><tbody>${done}</tbody></table></div>` : '<p class="muted">Noch kein Satz abgeschlossen.</p>'}
+      <h3 style="margin-top:24px">Abgeschlossene Sätze und Kontrollen</h3><p class="muted small">Stufen- und Satzwechsel passieren automatisch. Eine fällige Kontrolle (7, 14, 28 Tage) blockiert den nächsten Satz nicht. Zum Bestehen reicht ${esc(checkRule())}. Mit den Knöpfen kannst du von Hand eingreifen.</p>${done ? `<div class="scroll"><table><thead><tr><th>Satz</th><th>Abgeschlossen</th><th>Kontrollen</th><th>Nächste</th><th></th></tr></thead><tbody>${done}</tbody></table></div>` : '<p class="muted">Noch kein Satz abgeschlossen.</p>'}
       ${P() ? `<h3 style="margin-top:24px">Eingangs- und Halbjahrestest</h3>
       <div class="bar"><select id="d-label" aria-label="Test"><option>Eingang</option><option>Halbjahr</option><option>Schuljahresende</option></select><input type="date" id="d-date" value="${today()}" aria-label="Datum Test"></div>
       <div class="bar"><input type="number" id="d-add" placeholder="+" aria-label="Addition"><input type="number" id="d-sub" placeholder="−" aria-label="Subtraktion"><input type="number" id="d-mul" placeholder="·" aria-label="Multiplikation"><input type="number" id="d-div" placeholder=":" aria-label="Division"><button data-act="adddiag">Speichern</button></div>
@@ -699,13 +715,16 @@ function viewVerwalten() {
   <h3 style="margin-top:20px">Kinder</h3>
   <div class="bar"><button class="pri" data-act="pins-missing">PINs für alle ohne PIN erzeugen</button><button data-act="pins-all">Alle PINs neu erzeugen</button><button data-act="cards" ${Object.keys(pins).length ? '' : 'disabled'}>Zugangskarten drucken (${students.filter(s => pins[s.id]).length})</button></div>
   <div class="scroll"><table id="stutab"><thead><tr><th>Kürzel</th><th>Gr.</th>${P() ? '<th class="num">Schreib&shy;tempo</th>' : ''}<th class="num">Tipp&shy;tempo</th>${P() ? '<th class="num">Ziel Papier</th>' : ''}<th class="num">Ziel App</th><th>Satz</th><th>Stufe</th><th title="Zählende Sprints ohne Unterricht (Pilot)">Wertungs&shy;sprints</th><th>PIN</th><th></th></tr></thead><tbody>${stu}</tbody></table></div>
-  <p class="muted small">${P() ? 'Schreib- und Tipptempo' : 'Tipptempo'} in Ziffern pro Minute. Das Tipptempo misst die App beim Tipptest selbst. Ziele leer lassen = automatisch.<br><b>Wertungssprints</b> (Pilot): Das Kind kann ohne Unterricht 1 oder 2 Sprints pro Tag machen, die zählen, mit mindestens 3 Stunden Abstand (auch zu einem Unterrichtssprint). Der Versuch ist mit dem Start verbraucht, auch bei Abbruch. Sie zählen für Stufe und Satz, aber nicht als Kontrolle.</p>
+  <p class="muted small">${P() ? 'Schreib- und Tipptempo' : 'Tipptempo'} in Ziffern pro Minute. Das Tipptempo misst die App beim Tipptest selbst. Ziele leer lassen = automatisch.<br><b>Wertungssprints</b> (Pilot): Das Kind kann ohne Unterricht 1 oder 2 Sprints pro Tag machen, die zählen, mit mindestens 3 Stunden Abstand (auch zu einem Unterrichtssprint). Der Versuch ist mit dem Start verbraucht, auch bei Abbruch. Sie zählen für Stufe und Satz${soloChecks() ? ' und in dieser Klasse auch als Kontrolle' : ', aber nicht als Kontrolle (unten einschaltbar)'}.</p>
   <h3 style="margin-top:20px">Kinder hinzufügen</h3><p class="muted small">Ein Kürzel pro Zeile, z. B. 01, 02 … Danach PINs erzeugen und Karten drucken.</p>
   <textarea id="n-stu" aria-label="Kürzel, eins pro Zeile"></textarea><div class="bar" style="margin-top:8px"><button class="pri" data-act="addstu">Hinzufügen</button></div>
   ${viewImport()}
   <h2 style="margin-top:32px">Einstellungen dieser Klasse</h2>
   <div class="grid2" style="margin-top:12px">
     <div>
+      <div class="panel" style="margin-bottom:20px"><h3>Kontrollen</h3>
+        <label class="small"><input type="checkbox" data-act="solochecks" data-cid="${esc(c.id)}"${c.solo_checks ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Wertungssprints zählen als Kontrolle</label>
+        <p class="muted small" style="margin-bottom:0">Für Klassen, die nur zu Hause üben: Fällige Kontrollen (7, 14, 28 Tage) bestehen dann auch mit einem Wertungssprint ohne Aufsicht. Gilt ab dem nächsten Sprint. Wertungssprints schaltest du oben pro Kind ein.</p></div>
       <div class="panel" style="margin-bottom:20px"><h3>Papier und Export</h3>
         <label class="small"><input type="checkbox" data-act="paper" data-cid="${esc(c.id)}"${c.paper ? ' checked' : ''} style="min-height:0;width:18px;height:18px;vertical-align:middle"> Papier-Sprints für diese Klasse (Papier erfassen, Papierziele, Papiertests)</label>
         <div class="bar" style="margin-top:10px"><button data-act="csv">Klasse als CSV exportieren</button></div></div>
@@ -999,6 +1018,11 @@ function bind() {
       await q(sb.from('classes').update(patch).eq('id', k.id), 'Erinnerung'); Object.assign(k, patch); toast('Erinnerung gespeichert'); return;
     }
     if (t.dataset.act === 'paper') { const k = classes.find(x => x.id === t.dataset.cid); if (k) { k.paper = t.checked; await q(sb.from('classes').update({ paper: k.paper }).eq('id', k.id), 'Klasse'); render(); toast(k.name + ': Papier ' + (k.paper ? 'eingeschaltet' : 'ausgeblendet')); } return; }
+    if (t.dataset.act === 'solochecks') {
+      const k = classes.find(x => x.id === t.dataset.cid), on = t.checked; if (!k) return;
+      try { await q(sb.from('classes').update({ solo_checks: on }).eq('id', k.id), 'Klasse'); } catch (e) { t.checked = !on; return; }   // z. B. Schema noch alt: Schalter zurück
+      k.solo_checks = on; render(); toast(k.name + ': Wertungssprints zählen ' + (on ? 'als Kontrolle' : 'nicht als Kontrolle')); return;
+    }
     if (t.dataset.act === 'rencls') { const k = classes.find(x => x.id === t.dataset.cid); if (k && t.value.trim()) { k.name = t.value.trim(); await q(sb.from('classes').update({ name: k.name }).eq('id', k.id), 'Klasse'); renderHeader(); } return; }
     if (t.dataset.all) {   // „Für alle“-Zeile in Verwalten: eine Änderung für alle Kinder der Klasse
       const f = t.dataset.all; let v = t.value; if (v === '') return;

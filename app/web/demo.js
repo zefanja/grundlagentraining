@@ -105,7 +105,7 @@
 
       // Stufen- und Satzwechsel wie in der Lehrer-App
       const l2 = m => last[m].slice(-2);
-      if (stage === 1 && (['papier', 'app'].some(m => l2(m).length === 2 && l2(m).every(x => x.e === 0)) || accN > 6)) {
+      if (stage === 1 && (['papier', 'app'].some(m => { const g = m === 'app' ? gAof(set) : gP, l = l2(m); return l.length === 2 && (l.every(x => x.e === 0) || l.every(x => x.c >= g && x.e <= 1)); }) || accN > 6)) {
         stage = 2; accN = 0; reset(S.addDays(d, 1));
       } else if (stage === 2) {
         const met = m => { const g = m === 'app' ? gAof(set) : gP, l = l2(m); return l.length === 2 && l.every(x => x.c >= g && x.e <= 2); };

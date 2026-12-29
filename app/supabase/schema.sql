@@ -145,6 +145,8 @@ update public.sprints set in_class = true where medium = 'papier' and not in_cla
 alter table public.classes add column if not exists is_demo boolean not null default false;
 -- Papier-Sprints (Papier erfassen, Papierziele, Papiertests) nur, wenn für die Klasse eingeschaltet
 alter table public.classes add column if not exists paper boolean not null default false;
+-- Wertungssprints (ohne Unterricht) bestehen auch Kontrollen: für Klassen, die nur zu Hause üben
+alter table public.classes add column if not exists solo_checks boolean not null default false;
 
 -- Gedächtnis pro Kind und Fakt (FSRS): Stabilität S (Tage bis 90 % Erinnerung), Schwierigkeit D (1–10)
 create table if not exists public.fact_memory (
@@ -185,7 +187,7 @@ alter table public.attempts add column if not exists err text check (err in ('fa
 --   Das Kontingent wird beim START verbraucht (Ticket), nicht beim Speichern: wer abbricht,
 --   hat den Versuch verbraucht. So zählt nicht der beste von vielen Versuchen.
 --   Zwischen zwei Wertungssprints (und nach einem Unterrichtssprint) liegen mindestens 3 Stunden.
---   Wertungssprints zählen für Stufe und Satz, aber nicht als Kontrolle (7/14/28 Tage).
+--   Wertungssprints zählen für Stufe und Satz, als Kontrolle (7/14/28 Tage) nur mit classes.solo_checks.
 alter table public.students add column if not exists solo_per_day int not null default 0;
 alter table public.students drop constraint if exists students_solo_per_day_check;
 alter table public.students add constraint students_solo_per_day_check check (solo_per_day between 0 and 2);
@@ -640,7 +642,8 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- Nach jedem zählenden Sprint (Papier oder App im Unterricht) automatisch auswerten:
---   Stufe 1 (Akquisition): 2 Sprints in Folge mit 0 Fehlern            → Stufe 2
+--   Stufe 1 (Akquisition): 2 Sprints in Folge mit 0 Fehlern, oder
+--                          2 Sprints in Folge ≥ Ziel, höchstens 1 Fehler → Stufe 2
 --   Stufe 2 (Flüssigkeit): 2 Sprints in Folge ≥ Ziel, höchstens 2 Fehler → Satz fertig, nächster Satz
 --   Gezählt wird je Medium (Papier oder App), es reicht eines.
 --   Kontrollen (7, 14, 28 Tage nach Satzende): fällige Kontrolle gilt als bestanden, wenn dieser
@@ -660,8 +663,8 @@ begin
   if not coalesce(s.placed ? left(r.set_id, 1), false) then s.placed := coalesce(s.placed, '[]'::jsonb) || to_jsonb(left(r.set_id, 1)); end if;
 
   -- Kontrollen
-  -- Wertungssprints (ohne Unterricht) zählen nicht als Kontrolle
-  hit := not r.solo and r.correct >= coalesce(r.goal, _goal(p_student, r.medium, r.set_id)) and r.errors <= 2;
+  -- Wertungssprints (ohne Unterricht) zählen nur als Kontrolle, wenn es für die Klasse eingeschaltet ist
+  hit := (not r.solo or coalesce((select c.solo_checks from classes c where c.id = s.class_id), false)) and r.correct >= coalesce(r.goal, _goal(p_student, r.medium, r.set_id)) and r.errors <= 2;
   for x in select * from jsonb_array_elements(coalesce(s.done, '[]'::jsonb)) loop
     n := coalesce(jsonb_array_length(x->'checks'), 0);
     if hit and n < 3 and (x->>'d')::date + steps[n + 1] <= today
@@ -676,8 +679,9 @@ begin
   -- Stufe / Satz (nur der aktuelle Satz, nur Sprints nach dem letzten Wechsel)
   if r.set_id = s.set_id then
     select bool_or(ok) into ok_stage from (
-      select medium, count(*) = 2 and bool_and(case when s.stage = 1 then errors = 0
-                                                    else correct >= coalesce(goal, _goal(p_student, medium, s.set_id)) and errors <= 2 end) ok
+      select medium, count(*) = 2 and (
+               (s.stage = 1 and bool_and(errors = 0))
+               or bool_and(correct >= coalesce(goal, _goal(p_student, medium, s.set_id)) and errors <= case when s.stage = 1 then 1 else 2 end)) ok
         from (select medium, correct, errors, goal, row_number() over (partition by medium order by id desc) rn
                 from sprints where student_id = p_student and mode = 'sprint' and set_id = s.set_id
                  and (medium = 'papier' or in_class) and id > s.since_sprint) t
